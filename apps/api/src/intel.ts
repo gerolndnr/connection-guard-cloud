@@ -1,9 +1,9 @@
-// Player Intelligence (Intel Cloud). The plugin's /v1/intel/* calls and the dashboard's intel routes are checked here
-// (install secret, link, membership) and handed to Intel Cloud, a separate Worker, through the INTEL Service Binding.
-// Intel Cloud itself checks the agreement version and the network's choice about contributing.
+// Player Intelligence and the address check (Intel Cloud). The plugin's /v1/intel/* calls and the dashboard's intel
+// routes are checked here (install secret, link, membership) and handed to Intel Cloud, a separate Worker, through
+// the INTEL Service Binding. Intel Cloud itself checks the agreement version and the network's choice about contributing.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { INTEL_MAX_BODY_BYTES, type IntelErrorResponse } from "@cg/protocol/intel";
+import { ADDRESS_MAX_BODY_BYTES, AddressLookupRequest, INTEL_MAX_BODY_BYTES, type IntelErrorResponse } from "@cg/protocol/intel";
 import { audit, canManage, roleIn } from "./access.ts";
 import { capture } from "./analytics.ts";
 import type { AppEnv, Env, IntelResult } from "./env.ts";
@@ -51,6 +51,54 @@ async function pluginCall(c: Ctx, call: "lookup" | "contribute") {
 
 intelPlugin.post("/v1/intel/lookup", (c) => pluginCall(c, "lookup"));
 intelPlugin.post("/v1/intel/contributions", (c) => pluginCall(c, "contribute"));
+
+/** Addresses are counted in tens against the source address, so nobody maps a range through the address check. */
+export const ADDRESSES_PER_TOKEN = 10;
+
+/** The limiter key for a source address: IPv4 as is, IPv6 by its /64, which one machine usually gets whole. */
+export function sourceKey(ip: string | undefined): string {
+  if (!ip || !ip.includes(":")) return `ip:${ip ?? "local"}`;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `ip6:${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}`;
+}
+
+/**
+ * The address check (IP Intelligence): is a joining address an exit of a peer-to-peer VPN? Unlike Player
+ * Intelligence, any install may ask, linked or not (owner decision of 30 Nov 2026), as with any detection service.
+ * Only the addresses go on, never a player's UUID or name, and neither apps/api nor Intel Cloud stores them.
+ */
+intelPlugin.post("/v1/intel/addresses", async (c) => {
+  const env = c.env;
+  const install = await authenticate(env, c.req.header("authorization"));
+  if (!install) return fail(c, 401, "unauthorized");
+  if (!env.INTEL) return fail(c, 503, "intel_unavailable", 86_400);
+  const raw = await readBody(c.req.raw, ADDRESS_MAX_BODY_BYTES);
+  if (raw === null) return fail(c, 413, "payload_too_large");
+  let json: unknown;
+  try { json = JSON.parse(raw); } catch { return fail(c, 400, "bad_request"); }
+  if (typeof json === "object" && json !== null && "protocol" in json && json.protocol !== 1) return fail(c, 426, "unsupported_protocol");
+  // Strict: addresses and the protocol version, nothing else (no UUID, no name) reaches Intel Cloud.
+  const parsed = AddressLookupRequest.safeParse(json);
+  if (!parsed.success) return fail(c, 400, "bad_request");
+  if (env.ENVIRONMENT === "production") {
+    if (env.INTEL_LIMITER && !(await env.INTEL_LIMITER.limit({ key: `addr:${install.id}` })).success) return fail(c, 429, "rate_limited", 30);
+    if (env.ADDRESS_IP_LIMITER) {
+      const key = sourceKey(c.req.header("cf-connecting-ip"));
+      for (let i = 0; i < Math.ceil(parsed.data.addresses.length / ADDRESSES_PER_TOKEN); i++) {
+        if (!(await env.ADDRESS_IP_LIMITER.limit({ key })).success) return fail(c, 429, "rate_limited", 60);
+      }
+    }
+  }
+  try {
+    return relay(c, await env.INTEL.addresses({ install_id: install.id, network_id: install.network_id }, parsed.data));
+  } catch (e) {
+    console.error("intel addresses", String(e));
+    return fail(c, 503, "intel_unavailable", 60);
+  }
+});
 
 // ---- dashboard ----------------------------------------------------------------------
 

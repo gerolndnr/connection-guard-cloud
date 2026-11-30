@@ -1,7 +1,8 @@
-// Intel Cloud protocol, version 1: Player Intelligence for linked servers.
+// Intel Cloud protocol, version 1: Player Intelligence for linked servers, and the address check for every install.
 //
 // The plugin talks only to its configured cloud endpoint (POST /v1/intel/lookup and /v1/intel/contributions on
 // apps/api), which checks the install, the link and the accepted agreement and hands the call to Intel Cloud.
+// POST /v1/intel/addresses (IP Intelligence, see the address check below) only needs an install, linked or not.
 // Developers use the same report through intel-cloud.connectionguard.net with a network key (cgk_...).
 //
 // Player Intelligence informs, it never decides: nothing in a report may deny a login by itself (privacy §8),
@@ -339,11 +340,45 @@ export function parseContributions(items: unknown[]): { valid: Contribution[]; r
   return { valid, rejected };
 }
 
+// ---- address check (IP Intelligence) -------------------------------------------------
+
+// Is a joining address an exit of a peer-to-peer VPN (MysteriumVPN), where the traffic leaves through somebody's home
+// connection? Intel Cloud finds those exits itself and keeps only keyed hashes of them, so it never hands out a list:
+// it answers for addresses the server already has, at most 100 a call. Every install may ask, linked or not, like any
+// detection service; the addresses asked about are not stored.
+
+export const ADDRESS_MAX_LOOKUP = 100;
+/** 100 addresses of at most 45 characters fit well below this. */
+export const ADDRESS_MAX_BODY_BYTES = 8 * 1024;
+
+export const AddressLookupRequest = z.object({
+  protocol: z.literal(INTEL_PROTOCOL_VERSION),
+  addresses: z.array(Ip).min(1).max(ADDRESS_MAX_LOOKUP),
+}).strict();
+export type AddressLookupRequest = z.infer<typeof AddressLookupRequest>;
+
+export const P2PExit = z.object({
+  network: z.enum(["mysterium"]),
+  /** residential: a home connection lent to the network; hosting: a node in a data centre. */
+  ip_type: z.enum(["residential", "hosting"]),
+  last_seen: Ms,
+  /** Seen as an exit within the last 7 days. Older sightings are context only: home addresses change hands. */
+  active: z.boolean(),
+}).strict();
+export type P2PExit = z.infer<typeof P2PExit>;
+
+export const AddressLookupResponse = z.object({
+  protocol: z.literal(INTEL_PROTOCOL_VERSION),
+  /** One answer per address asked, in the same order; p2p is null when the address is not a known exit. */
+  addresses: z.array(z.object({ address: Ip, p2p: P2PExit.nullable() }).strict()).max(ADDRESS_MAX_LOOKUP),
+}).strict();
+export type AddressLookupResponse = z.infer<typeof AddressLookupResponse>;
+
 // ---- errors ----------------------------------------------------------------------
 
 export const IntelError = z.enum([
   "bad_request", "unauthorized", "forbidden", "not_found", "unsupported_protocol", "payload_too_large", "rate_limited",
-  /** The server is not linked to a network; Player Intelligence is for linked servers only. */
+  /** The server is not linked to a network; Player Intelligence is for linked servers only (the address check is not). */
   "not_linked",
   /** No owner or admin of the network accepted the agreement version that covers Player Intelligence yet. */
   "agreement_required",

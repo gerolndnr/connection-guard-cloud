@@ -1,4 +1,4 @@
-# Intel Cloud (Player Intelligence)
+# Intel Cloud (Player Intelligence and the address check)
 
 Connection Guard Intel has two parts:
 - **Intel Local:** the signed IP lists the plugin evaluates on the server (connection-guard-intel).
@@ -11,6 +11,10 @@ Connection Guard Intel has two parts:
 
   It also takes crowd contributions from linked servers.
 
+  Its second product is IP Intelligence, starting with the **address check**: is a joining address an exit of a
+  peer-to-peer VPN (MysteriumVPN), where traffic leaves through somebody's home connection? Intel Cloud finds those exits
+  itself and keeps only keyed hashes of them, so it never hands out a list; it answers for addresses a server already has.
+
 Reports inform staff. They never decide: there is no score, and Connection Guard never denies a login because of one. That keeps privacy §8 ("no automated decisions about players") true.
 
 ## What lives where
@@ -19,6 +23,7 @@ Reports inform staff. They never decide: there is no score, and Connection Guard
 |---|---|
 | Protocol (zod) and fixtures for the plugin | `packages/protocol/src/intel.ts`, `intel-examples.ts`, `fixtures/intel-*.json` (public, here) |
 | Plugin routes `POST /v1/intel/lookup`, `POST /v1/intel/contributions` | `apps/api/src/intel.ts`: install auth, linked check, rate limit, then the `INTEL` Service Binding |
+| Plugin route `POST /v1/intel/addresses` (the address check) | `apps/api/src/intel.ts`: install auth (linked or not), strict body check (addresses only), rate limits per install and per source address, then the `INTEL` Service Binding |
 | Dashboard routes | `apps/api/src/intel.ts`:<br>• `GET/PUT /api/networks/:id/intel` (settings, keys, offer)<br>• `POST/DELETE /api/networks/:id/intel/keys`<br>• `GET /api/networks/:id/players/:uuid/intel` |
 | Dashboard page | `/n/:id/players` (`apps/web/src/routes/PlayersPage.tsx`): lookup by name or UUID, the report, the sharing switch, API keys and sources. The Players tab appears once Intel Cloud offers Player Intelligence; decisions link to the report of verified players. |
 | Network keys and the opt-out | cg tables `network_api_keys` and `network_intel` (migration 0010) |
@@ -28,9 +33,24 @@ Intel Cloud reads cg through a read-only binding (links, agreement acceptances, 
 
 ## Who can use it
 
-- Only servers linked to a network. Unlinked servers get `403 not_linked` and never send a UUID.
+- Player Intelligence: only servers linked to a network. Unlinked servers get `403 not_linked` and never send a UUID.
+  (The address check is open to every install, see below.)
 - Only networks where an owner or admin accepted the agreement version that covers Player Intelligence: `INTEL_SINCE_DPA` in Intel Cloud, which equals `DPA_VERSION` here once the texts are published. Until then everyone gets `403 agreement_required`.
 - Self-hosted Connection Guard Cloud has no `INTEL` binding. The plugin routes then answer `503 intel_unavailable`, and the plugin shows Player Intelligence as not available.
+
+## The address check
+
+- **Every install may ask, linked or not** (owner decision of 30 Nov 2026), as with any detection service the plugin
+  calls at login. It sends up to 100 addresses a call and nothing else: no UUID, no name. apps/api checks the body
+  strictly against `AddressLookupRequest` before it passes it on.
+- Neither apps/api nor Intel Cloud stores the addresses asked about; Intel Cloud counts calls and hits per day.
+- **Rate limits** (production): `INTEL_LIMITER` per install (`addr:<install>`, 120 calls a minute) and
+  `ADDRESS_IP_LIMITER` per source address, one token per 10 addresses (300 a minute: 3,000 addresses). An IPv6 source
+  counts as its /64. Intel Cloud adds its own per network or install (`ADDRESS_LIMITER`). Together they keep anyone from
+  mapping address ranges through the check to rebuild the list.
+- Intel Cloud answers `503 intel_unavailable` until its `ADDRESS_LOOKUP` switch is on, which follows the privacy
+  policy section that describes the check.
+- Self-hosted Connection Guard Cloud has no `INTEL` binding: `503 intel_unavailable`.
 
 ## Contributions
 

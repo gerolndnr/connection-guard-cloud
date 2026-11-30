@@ -33,6 +33,13 @@ if (parsedItems.rejected > 0) throw new Error("an example contribution does not 
 write("intel-contribution-request.json", contributionRequest);
 write("intel-contribution-response.json", IntelContributionResponse.parse(contributionResponse));
 
+// The address check (IP Intelligence): any install, linked or not.
+import { addressLookupRequest, addressLookupResponse } from "../src/intel-examples.ts";
+import { AddressLookupRequest, AddressLookupResponse } from "../src/intel.ts";
+
+write("intel-address-request.json", AddressLookupRequest.parse(addressLookupRequest));
+write("intel-address-response.json", AddressLookupResponse.parse(addressLookupResponse));
+
 // Punishment reasons to categories (src/reasons.ts): the rules the plugin ships, and the cases both classifiers must pass.
 import { REASON_RULES, classifyReason } from "../src/reasons.ts";
 import { REASON_CASES } from "../src/reason-examples.ts";

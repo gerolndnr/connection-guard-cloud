@@ -1,6 +1,6 @@
 // Canonical Intel Cloud payloads, used by the backend tests and written to fixtures/ for the Java contract tests.
 // Addresses come from the documentation ranges (RFC 5737); the UUIDs and names are made up.
-import type { Contribution, IntelContributionRequest, IntelContributionResponse, IntelLookupRequest, IntelLookupResponse, PlayerReport } from "./intel.ts";
+import type { AddressLookupRequest, AddressLookupResponse, Contribution, IntelContributionRequest, IntelContributionResponse, IntelLookupRequest, IntelLookupResponse, PlayerReport } from "./intel.ts";
 
 export const PLAYER = "4b1c7d6e-2f3a-4c5b-9d8e-7f6a5b4c3d2e";
 export const OTHER_PLAYER = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
@@ -107,4 +107,17 @@ export const contributionResponse: IntelContributionResponse = {
   accepted: 7, rejected: 0, enabled: true,
   accept_kinds: ["login_observation", "punishment", "punishment_revoked"],
   retry_in: null,
+};
+
+// The address check: one active residential exit, one exit last seen weeks ago, one address that is not an exit.
+// The plugin writes IPv6 addresses as Java prints them; Intel Cloud reads any spelling.
+export const addressLookupRequest: AddressLookupRequest = { protocol: 1, addresses: ["198.51.100.23", "203.0.113.77", "2001:db8:0:0:0:0:0:1"] };
+
+export const addressLookupResponse: AddressLookupResponse = {
+  protocol: 1,
+  addresses: [
+    { address: "198.51.100.23", p2p: { network: "mysterium", ip_type: "residential", last_seen: 1_793_000_000_000, active: true } },
+    { address: "203.0.113.77", p2p: { network: "mysterium", ip_type: "residential", last_seen: 1_791_000_000_000, active: false } },
+    { address: "2001:db8:0:0:0:0:0:1", p2p: null },
+  ],
 };

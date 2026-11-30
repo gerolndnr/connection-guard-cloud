@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { IdentityTrust as SyncIdentityTrust } from "../src/index.ts";
 import {
-  Contribution, IdentityTrust, IntelContributionRequest, IntelContributionResponse, IntelLookupRequest, IntelLookupResponse,
+  ADDRESS_MAX_BODY_BYTES, ADDRESS_MAX_LOOKUP, AddressLookupRequest, AddressLookupResponse, Contribution, IdentityTrust, IntelContributionRequest, IntelContributionResponse, IntelLookupRequest, IntelLookupResponse,
   PlayerReport, parseContributions,
 } from "../src/intel.ts";
-import { PLAYER, contributionRequest, contributionResponse, fullReport, lookupRequest, lookupResponse } from "../src/intel-examples.ts";
+import {
+  PLAYER, addressLookupRequest, addressLookupResponse, contributionRequest, contributionResponse, fullReport, lookupRequest, lookupResponse,
+} from "../src/intel-examples.ts";
 
 describe("intel protocol v1", () => {
   it("accepts the canonical examples", () => {
@@ -48,5 +50,21 @@ describe("intel protocol v1", () => {
   it("refuses unknown report fields so clients can rely on the schema", () => {
     expect(PlayerReport.safeParse({ ...fullReport, score: 87 }).success).toBe(false);
     expect(PlayerReport.safeParse({ ...fullReport, sections: { ...fullReport.sections, payments: {} } }).success).toBe(false);
+  });
+
+  it("checks at most 100 addresses a call and carries nothing but addresses", () => {
+    expect(AddressLookupRequest.parse(addressLookupRequest)).toEqual(addressLookupRequest);
+    expect(AddressLookupResponse.parse(addressLookupResponse)).toEqual(addressLookupResponse);
+    const many = (n: number) => ({ protocol: 1, addresses: Array.from({ length: n }, (_, i) => `198.51.100.${i % 256}`) });
+    expect(AddressLookupRequest.safeParse(many(ADDRESS_MAX_LOOKUP)).success).toBe(true);
+    expect(AddressLookupRequest.safeParse(many(ADDRESS_MAX_LOOKUP + 1)).success).toBe(false);
+    expect(AddressLookupRequest.safeParse(many(0)).success).toBe(false);
+    // No player, no name: a UUID or anything else next to the addresses is refused.
+    expect(AddressLookupRequest.safeParse({ ...addressLookupRequest, uuids: [PLAYER] }).success).toBe(false);
+    expect(AddressLookupRequest.safeParse({ protocol: 1, addresses: ["player.example"] }).success).toBe(false);
+    expect(AddressLookupRequest.safeParse({ ...addressLookupRequest, protocol: 2 }).success).toBe(false);
+    const longest = { protocol: 1, addresses: Array.from({ length: ADDRESS_MAX_LOOKUP }, () => "ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255") };
+    expect(AddressLookupRequest.safeParse(longest).success).toBe(true);
+    expect(JSON.stringify(longest).length).toBeLessThan(ADDRESS_MAX_BODY_BYTES);
   });
 });
