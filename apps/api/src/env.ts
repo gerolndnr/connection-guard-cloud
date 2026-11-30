@@ -6,7 +6,9 @@ export interface Env {
   INSTALL_LIMITER?: RateLimit;
   SYNC_LIMITER?: RateLimit;
   INTEL_LIMITER?: RateLimit;
-  /** Intel Cloud (Player Intelligence), a separate private Worker bound by Service Binding. Absent when self-hosted. */
+  /** Address checks per source address (an IPv6 source counts as its /64), one token per ADDRESSES_PER_TOKEN addresses. */
+  ADDRESS_IP_LIMITER?: RateLimit;
+  /** Intel Cloud (Player Intelligence and the address check), a separate private Worker bound by Service Binding. Absent when self-hosted. */
   INTEL?: IntelService;
   ENVIRONMENT: "development" | "test" | "production";
   APP_ORIGIN: string;
@@ -33,11 +35,15 @@ export type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
 /** A result Intel Cloud computed; apps/api returns it to the plugin or dashboard as is. */
 export interface IntelResult { status: number; body: unknown }
 export interface IntelCaller { network_id: string; install_id: string }
+/** Who asks the address check: any install, linked to a network or not. */
+export interface AddressCaller { install_id: string; network_id: string | null }
 
 /** The RPC methods of Intel Cloud's `IntelRpc` entrypoint (connection-guard-intel-cloud, src/rpc.ts). */
 export interface IntelService {
   lookup(caller: IntelCaller, json: unknown): Promise<IntelResult>;
   contribute(caller: IntelCaller, json: unknown): Promise<IntelResult>;
+  /** The address check (IP Intelligence): which joining addresses are exits of peer-to-peer VPNs. */
+  addresses(caller: AddressCaller, json: unknown): Promise<IntelResult>;
   report(caller: { network_id: string }, uuid: string, sections?: string[], detail?: "summary" | "full"): Promise<IntelResult>;
   forgetNetwork(networkId: string): Promise<boolean>;
   forgetInstall(installId: string): Promise<boolean>;

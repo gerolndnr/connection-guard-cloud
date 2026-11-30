@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "addresses": [
+    {
+      "address": "198.51.100.23",
+      "p2p": {
+        "network": "mysterium",
+        "ip_type": "residential",
+        "last_seen": 1793000000000,
+        "active": true
+      }
+    },
+    {
+      "address": "203.0.113.77",
+      "p2p": {
+        "network": "mysterium",
+        "ip_type": "residential",
+        "last_seen": 1791000000000,
+        "active": false
+      }
+    },
+    {
+      "address": "2001:db8:0:0:0:0:0:1",
+      "p2p": null
+    }
+  ]
+}
