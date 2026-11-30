@@ -1,0 +1,57 @@
+---
+// The page the ban-list crawler's User-Agent links to: what it reads, how politely, and how a site opts out.
+// Keep in step with connection-guard-intel-cloud docs/BANLISTS.md and privacy section 4.7.
+import Base from "../../layouts/Base.astro";
+import { OPERATOR } from "../../data/operator";
+const UA = "Mozilla/5.0 (compatible; ConnectionGuard-BanListCrawler/1.0; +https://connectionguard.net/intel/crawler)";
+---
+<Base title="Ban-list crawler | Connection Guard" path="/intel/crawler" lang="en"
+  description="What ConnectionGuard-BanListCrawler reads on public Minecraft ban lists, what it keeps, how it treats your site, and how to opt out.">
+  <header class="border-b border-line">
+    <div class="container-site py-12 sm:py-16">
+      <h1 class="display text-[clamp(2.25rem,5vw,3.25rem)]">ConnectionGuard-BanListCrawler</h1>
+      <p class="mt-5 max-w-2xl text-fg-2">The crawler that reads public Minecraft ban lists for Connection Guard's Player Intelligence.</p>
+    </div>
+  </header>
+  <div class="container-site py-12 sm:py-16">
+    <article class="prose-guide min-w-0">
+      <h2 id="what">What it does</h2>
+      <p>Many Minecraft servers publish their bans, mutes, warnings and kicks on their website. Connection Guard's Player Intelligence reads these public lists, so that the staff of servers using Connection Guard can see whether an account was punished elsewhere. Reports inform staff; they are no proof and never refuse a player by themselves.</p>
+      <p>The crawler identifies itself with this User-Agent:</p>
+      <pre class="whitespace-pre-wrap break-all"><code>{UA}</code></pre>
+      <p>It runs on Cloudflare Workers, so its requests come from Cloudflare's network.</p>
+
+      <h2 id="reads">What it reads</h2>
+      <ul>
+        <li><strong>Web interfaces:</strong> litebans-php, next-litebans and LitebansU (LiteBans), the LibertyBans web interface, and advancedban-panel (AdvancedBan).</li>
+        <li><strong>Pages:</strong> the list pages of bans, mutes, warnings and kicks. It opens a single punishment's page only to see whether it was lifted or when it ended.</li>
+        <li><strong>How often:</strong> the first pages of each list about once an hour (AdvancedBan every six hours), until a page brings nothing new, and every page once a week.</li>
+      </ul>
+
+      <h2 id="keeps">What it keeps</h2>
+      <p>Per punishment: the list's web address, the account's UUID, the type, a category such as cheating or chat, start, end and whether it was lifted early. The reason text is translated into that category and discarded.</p>
+      <p>It does not keep player names, staff names, server names, IP addresses or the pages themselves. Offline-mode and Bedrock accounts and IP bans are skipped.</p>
+      <p>Retention: a punishment is deleted 365 days after the list last showed it. It counts as in force only while the list showed it within the last 21 days, so a list that goes away is no evidence of a ban in force.</p>
+
+      <h2 id="polite">How it treats your site</h2>
+      <ul>
+        <li>It follows robots.txt (RFC 9309) for the token <code>ConnectionGuard-BanListCrawler</code> and reads it once a day. A site whose robots.txt cannot be read is not crawled.</li>
+        <li>At most 30 requests a minute and 3 at once per host, with a pause of a second between the requests of one job.</li>
+        <li>It honours <code>Retry-After</code> on 429 and 503 answers.</li>
+        <li>It never solves challenges or captchas. A site that answers with one three times is left alone.</li>
+      </ul>
+
+      <h2 id="opt-out">Opting out</h2>
+      <p>To keep the crawler away from your list, add this to your robots.txt:</p>
+      <pre><code>User-agent: ConnectionGuard-BanListCrawler
+Disallow: /</code></pre>
+      <p>To have a list removed and what was read from it deleted, write to <a href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</a> from an address of the site's domain, or tell us where to find a confirmation on the site.</p>
+
+      <h2 id="found">How lists are found</h2>
+      <p>From certificate-transparency logs (host names such as <code>bans.</code> or <code>punishments.</code>), from Mizan's public directory of ban lists, and from lists people send us. A page is crawled only if it is recognised as one of the web interfaces above.</p>
+
+      <h2 id="players">For players</h2>
+      <p>How we process these punishments, on which legal basis, and how to object: <a href="/privacy#public-ban-lists">privacy policy, section 4.7</a> (<a href="/datenschutz#oeffentliche-bannlisten" hreflang="de">Deutsch</a>). Requests and objections: <a href={`mailto:${OPERATOR.privacyEmail}`}>{OPERATOR.privacyEmail}</a>. After an objection we no longer store or show anything about the account.</p>
+    </article>
+  </div>
+</Base>
