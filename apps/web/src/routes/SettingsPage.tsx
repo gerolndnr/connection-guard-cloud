@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleAlert, Plus, CircleCheck, ExternalLink, LoaderCircle, Terminal, TriangleAlert, WifiOff, X } from "lucide-react";
 import { SECRET_PATHS, supportsPath, type ConfigSnapshot } from "@cg/protocol";
-import { api, ApiError, type Install, type ServerConfig } from "../api.ts";
+import { api, ApiError, type Install, type NetworkView, type ServerConfig } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
 import { StatusDot } from "../components/Badge.tsx";
 import { Choice, CountryPicker, Row, Section, SecretField, Segmented, Switch, TagInput, type SecretEdit } from "../components/Form.tsx";
@@ -103,7 +103,7 @@ function ErrorHint({ message }: { message: string | null | undefined }) {
   );
 }
 
-/** The page's sections, in order. "advanced" only appears when there is something to reset. */
+/** The page's sections, in order. "advanced" is for actions available to owners and admins. */
 type SectionId = "mode" | "vpn" | "countries" | "actions" | "exemptions" | "advanced";
 const SECTION_LABEL: Record<SectionId, string> = {
   mode: "Protection", vpn: "Detection", countries: "Countries", actions: "When flagged", exemptions: "Exemptions", advanced: "Advanced",
@@ -242,7 +242,9 @@ function ServerPicker({ networkId, installs }: { networkId: string; installs: In
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="text-2xl font-semibold tracking-[-0.025em]">Settings</h1>
-      <p className="mt-1 text-fg-2">Choose the server to configure. You can apply the result to all servers when saving.</p>
+      <p className="mt-1 text-fg-2">{installs.length > 0
+        ? "Choose the server to configure. You can apply the result to all servers when saving."
+        : "No servers are linked to this network."}</p>
       <ul className="card mt-6 divide-y divide-line overflow-hidden">
         {installs.map((i) => (
           <li key={i.id}>
@@ -271,10 +273,10 @@ export function SettingsPage() {
 
   if (net.isPending) return <Shell networkId={networkId}><div className="skeleton h-64" /></Shell>;
   if (!installId || !install) return <Shell networkId={networkId}><ServerPicker networkId={networkId} installs={installs} /></Shell>;
-  return <Shell networkId={networkId}><ServerSettings key={installId} networkId={networkId} install={install} serverCount={installs.length} /></Shell>;
+  return <Shell networkId={networkId}><ServerSettings key={installId} networkId={networkId} install={install} serverCount={installs.length} canManage={net.data?.role === "owner" || net.data?.role === "admin"} /></Shell>;
 }
 
-function ServerSettings({ networkId, install, serverCount }: { networkId: string; install: Install; serverCount: number }) {
+function ServerSettings({ networkId, install, serverCount, canManage }: { networkId: string; install: Install; serverCount: number; canManage: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const cfgQ = useQuery({
@@ -293,6 +295,21 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetError, setResetError] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.unlink(install.id),
+    onSuccess: async () => {
+      const queryKey = ["network", networkId];
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData<NetworkView>(queryKey, (view) => view && {
+        ...view, installs: view.installs.filter((server) => server.id !== install.id),
+      });
+      await navigate({ to: "/n/$networkId/settings", params: { networkId }, search: {}, replace: true });
+      await qc.invalidateQueries();
+    },
+  });
+  const busy = saving || remove.isPending;
   // The change just saved, so the bottom bar can follow it until the server confirms or refuses.
   const [lastSave, setLastSave] = useState<{ version: number; at: number; others: number; reset?: boolean; skipped?: number } | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -331,22 +348,45 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
   const simulation = useMemo(() => (simRelevant && history.data && values ? simulate(history.data.events, values) : null), [simRelevant, history.data, values]);
 
   const name = serverName(install);
+  const removeServer = canManage && cfg?.role !== "viewer" && (
+    <div className="px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">Remove this server</p>
+          <p className="break-words text-[0.8125rem] text-fg-2">Unlinks {name} and deletes its decision history. The server keeps running and can be linked again.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`btn ${confirmRemove ? "btn-ghost" : "btn-secondary text-danger-text"}`}
+            aria-expanded={confirmRemove} aria-controls="remove-server-confirm" disabled={busy}
+            onClick={() => { remove.reset(); setConfirmRemove(!confirmRemove); }}>
+            {confirmRemove ? "Cancel" : "Remove server"}
+          </button>
+          <div id="remove-server-confirm" hidden={!confirmRemove}>
+            <button type="button" className="btn bg-danger text-white hover:brightness-110" disabled={busy} onClick={() => remove.mutate()}>
+              {remove.isPending ? "Removing…" : "Confirm removal"}
+            </button>
+          </div>
+        </div>
+      </div>
+      {remove.isError && <p role="alert" className="mt-2 text-[0.8125rem] text-danger-text">Could not remove the server. Refresh the page to check whether it is still linked, then try again.</p>}
+    </div>
+  );
   if (cfgQ.isPending) return <div className="skeleton h-64" />;
-  if (cfgQ.error) return <p role="alert" className="text-danger-text">Settings could not be loaded. They retry automatically.</p>;
-  if (!cfg) return null;
-  const canEdit = cfg.role !== "viewer";
-
-  if (!effective || !values) {
+  if (!cfg || cfgQ.error || !effective || !values) {
     return (
       <div className="mx-auto max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-[-0.025em]">Settings</h1>
-        <div className="card mt-6 px-6 py-8 text-center">
-          <p className="font-medium">Waiting for {name} to report its settings</p>
-          <p className="mx-auto mt-1 max-w-md text-fg-2">This happens on its next sync. If it does not show up, the server runs a Connection Guard version without dashboard settings; update it to 0.5 or newer.</p>
-        </div>
+        {cfgQ.error ? <p role="alert" className="mt-4 text-danger-text">Settings could not be loaded. They retry automatically.</p> : (
+          <div className="card mt-6 px-6 py-8 text-center">
+            <p className="font-medium">Waiting for {name} to report its settings</p>
+            <p className="mx-auto mt-1 max-w-md text-fg-2">This happens on its next sync. If it does not show up, the server runs a Connection Guard version without dashboard settings; update it to 0.5 or newer.</p>
+          </div>
+        )}
+        {removeServer && <section aria-label="Advanced" className="card mt-6 border-danger/30">{removeServer}</section>}
       </div>
     );
   }
+  const canEdit = cfg.role !== "viewer";
 
   const v = <T,>(path: string) => values[path] as T;
   const set = (path: string, value: Values[string]) => setValues({ ...values, [path]: value });
@@ -411,7 +451,8 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
   };
 
   // Navigation: which sections exist, which hold unsaved changes or errors.
-  const showAdvanced = canEdit && cfg.managed.length > 0;
+  const canReset = canEdit && cfg.managed.length > 0;
+  const showAdvanced = canReset || Boolean(removeServer);
   const sectionIds: SectionId[] = ["mode", "vpn", "countries", "actions", "exemptions", ...(showAdvanced ? ["advanced" as const] : [])];
   const marks: Partial<Record<SectionId, "dirty" | "error">> = {};
   for (const f of [...dirtyFields, ...dirtySecrets.map(([k]) => k)]) marks[sectionOf(f)] = "dirty";
@@ -423,7 +464,7 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
   const policyWord = (path: string) => ({ OPEN: "let in", CLOSED: "refuse", OBSERVE: "let in and log" } as Record<string, string>)[v<string>(path)] ?? "";
 
   const save = async () => {
-    if (!dirty || hasErrors) return;
+    if (!dirty || hasErrors || busy) return;
     setSaving(true); setSaveError(null);
     const keep = new Set([...cfg.managed.filter((p) => !(SECRET_PATHS as readonly string[]).includes(p)), ...dirtyFields]);
     const body = {
@@ -443,12 +484,17 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
     } finally { setSaving(false); }
   };
   const reset = async () => {
-    setConfirmReset(false);
-    const res = await api.resetConfig(install.id);
-    setLastSave({ version: res.version, at: Date.now(), others: 0, reset: true });
-    setNow(Date.now());
-    setSecrets({});
-    await qc.invalidateQueries({ queryKey: ["config", install.id] });
+    if (busy) return;
+    setSaving(true); setResetError(false);
+    try {
+      const res = await api.resetConfig(install.id);
+      setConfirmReset(false);
+      setLastSave({ version: res.version, at: Date.now(), others: 0, reset: true });
+      setNow(Date.now());
+      setSecrets({});
+      await qc.invalidateQueries({ queryKey: ["config", install.id] });
+    } catch { setResetError(true); }
+    finally { setSaving(false); }
   };
 
   return <SettingsLayout sectionIds={sectionIds} marks={marks}>
@@ -486,7 +532,7 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
         ))}
       </div>
 
-      <fieldset disabled={!canEdit || saving} className="mt-6 min-w-0 space-y-6">
+      <fieldset disabled={!canEdit || busy} className="mt-6 min-w-0 space-y-6">
         <Section id="mode" title="Protection mode" managed={managed("operation.mode")} description={versionAtLeast(install.plugin_version, "0.6.0") ? "Enforce refuses flagged players; Observe only logs what would have happened." : "Start by observing. Switch to enforce when the decisions look right."}>
           <div className="px-6 py-4">
             <Choice name="Protection mode" value={v<string>("operation.mode") as "OBSERVE" | "ENFORCE"} onChange={(m) => set("operation.mode", m)} options={[
@@ -677,14 +723,22 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
         </Section>
 
         {showAdvanced && (
-          <section id="advanced" aria-label="Advanced" className="card flex scroll-mt-28 flex-wrap items-center justify-between gap-3 border-danger/30 px-6 py-4">
-            <div>
-              <p className="font-medium">Use config.yml only</p>
-              <p className="text-[0.8125rem] text-fg-2">Removes every dashboard setting from {name}. The file on the server was never changed.</p>
-            </div>
-            {confirmReset
-              ? <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={() => setConfirmReset(false)}>Cancel</button><button type="button" className="btn bg-danger text-white hover:brightness-110" onClick={reset}>Remove dashboard settings</button></div>
-              : <button type="button" className="btn btn-secondary text-danger-text" onClick={() => setConfirmReset(true)}>Reset to config.yml</button>}
+          <section id="advanced" aria-label="Advanced" className="card scroll-mt-28 divide-y divide-line border-danger/30">
+            {canReset && (
+              <div className="px-6 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">Use config.yml only</p>
+                    <p className="break-words text-[0.8125rem] text-fg-2">Removes every dashboard setting from {name}. The file on the server was never changed.</p>
+                  </div>
+                  {confirmReset
+                    ? <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => { setConfirmReset(false); setResetError(false); }}>Cancel</button><button type="button" className="btn bg-danger text-white hover:brightness-110" onClick={reset}>Remove dashboard settings</button></div>
+                    : <button type="button" className="btn btn-secondary text-danger-text" onClick={() => setConfirmReset(true)}>Reset to config.yml</button>}
+                </div>
+                {resetError && <p role="alert" className="mt-2 text-[0.8125rem] text-danger-text">Could not reset the settings. Try again.</p>}
+              </div>
+            )}
+            {removeServer}
           </section>
         )}
       </fieldset>
@@ -745,7 +799,7 @@ function ServerSettings({ networkId, install, serverCount }: { networkId: string
               </label>
             )}
             <button type="button" className="btn btn-ghost" onClick={() => { setValues(compareTo); setSecrets({}); setSaveError(null); }}>Discard</button>
-            <button type="button" className="btn btn-primary" disabled={hasErrors || saving} onClick={save}>
+            <button type="button" className="btn btn-primary" disabled={hasErrors || busy} onClick={save}>
               {saving ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Saving…</> : "Save and apply"}
             </button>
           </div>
