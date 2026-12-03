@@ -10,6 +10,8 @@ export interface Env {
   ADDRESS_IP_LIMITER?: RateLimit;
   /** Intel Cloud (Player Intelligence and the address check), a separate private Worker bound by Service Binding. Absent when self-hosted. */
   INTEL?: IntelService;
+  /** The Intel Local Worker (intel.connectionguard.net), for the signed release list. Absent in development: public fetch. */
+  RELEASE_LISTS?: Fetcher;
   ENVIRONMENT: "development" | "test" | "production";
   APP_ORIGIN: string;
   DISCORD_CLIENT_ID: string;

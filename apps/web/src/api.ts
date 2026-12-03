@@ -40,8 +40,14 @@ export interface InstallError {
   fingerprint: string; type: string; cause_type: string | null; context: "STARTUP" | "RELOAD" | "LOOKUP" | "CACHE" | "SYNC" | "COMMAND" | "OTHER";
   top_frame: string; plugin_version: string; count: number; first_at: number; last_at: number;
 }
-/** The newest published plugin release (from GitHub). */
-export interface PluginRelease { version: string; url: string; published_at: string }
+/** The newest published plugin release: from the signed release list, or from GitHub when the list cannot be had. */
+export interface PluginRelease {
+  version: string; url: string; published_at: string;
+  /** From the release list only: how urgent the newest release is, its notes, and every stable release with withdrawals. */
+  severity?: "normal" | "recommended" | "security" | "critical";
+  notes?: string[];
+  releases?: { version: string; severity: "normal" | "recommended" | "security" | "critical"; withdrawn?: { reason: string; use: string | null } }[];
+}
 export interface NetworkView {
   network: { id: string; name: string; retention_days: number; created_at: number }; role: Role; installs: Install[];
   /** False while the network has not accepted the current DPA version (absent from older APIs: treat as accepted). */

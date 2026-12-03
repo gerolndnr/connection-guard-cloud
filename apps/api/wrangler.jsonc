@@ -77,7 +77,8 @@
       // Intel Cloud (private Worker connection-guard-intel-cloud, deployed first). Self-hosted setups leave this out:
       // the plugin's /v1/intel/* calls then answer intel_unavailable.
       "services": [
-        { "binding": "INTEL", "service": "connection-guard-intel-cloud", "entrypoint": "IntelRpc" }
+        { "binding": "INTEL", "service": "connection-guard-intel-cloud", "entrypoint": "IntelRpc" },
+        { "binding": "RELEASE_LISTS", "service": "connection-guard-intel" }
       ]
     }
   }

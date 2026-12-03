@@ -13,6 +13,7 @@ import { acceptedSince } from "./dpa.ts";
 import { WATCH_WINDOW } from "./governor.ts";
 import { registerNetwork, rulesForNewInstall } from "./network.ts";
 import { forgetInIntel, registerIntel } from "./intel.ts";
+import { listedRelease, type PluginRelease } from "./releases.ts";
 
 const ONLINE_WINDOW = 20 * 60_000;
 
@@ -117,12 +118,12 @@ dashboard.get("/announcement", async (c) => {
   return c.json({ announcement: announcementCache.value });
 });
 
-// The newest published plugin release (GitHub releases), so the overview can point out servers on an older version.
-// Asked at most once an hour per isolate; the last good answer is kept in KV for when GitHub does not answer.
+// The newest published plugin release, so the overview can point out servers on an older, urgent or withdrawn version.
+// From the signed release list (releases.ts), asked at most every ten minutes per isolate so a withdrawal shows soon;
+// when the list cannot be had, GitHub's newest release (at most hourly). The last good answer is kept in KV.
 const RELEASES = "https://api.github.com/repos/gerolndnr/connection-guard/releases/latest";
 const RELEASES_PAGE = "https://github.com/gerolndnr/connection-guard/releases/latest";
 let releaseCache: { at: number; value: PluginRelease | null } | null = null;
-interface PluginRelease { version: string; url: string; published_at: string }
 export function parseRelease(body: unknown): PluginRelease | null {
   const r = body as { tag_name?: unknown; html_url?: unknown; published_at?: unknown; draft?: unknown; prerelease?: unknown } | null;
   if (!r || typeof r.tag_name !== "string" || r.draft || r.prerelease) return null;
@@ -138,9 +139,9 @@ export function releaseFromRedirect(location: string | null): PluginRelease | nu
 }
 dashboard.get("/plugin-release", async (c) => {
   const now = Date.now();
-  if (!releaseCache || now - releaseCache.at > 3_600_000) {
-    let value: PluginRelease | null = null;
-    try {
+  if (!releaseCache || now - releaseCache.at > (releaseCache.value?.releases ? 600_000 : 3_600_000)) {
+    let value: PluginRelease | null = await listedRelease(c.env);
+    if (!value) try {
       const res = await fetch(RELEASES, { headers: { "user-agent": "connection-guard-cloud", accept: "application/vnd.github+json" } });
       if (res.ok) value = parseRelease(await res.json());
     } catch { value = null; }
@@ -152,7 +153,7 @@ dashboard.get("/plugin-release", async (c) => {
         value = releaseFromRedirect(res.headers.get("location"));
       } catch { value = null; }
     }
-    if (value) await c.env.PUBLIC.put("plugin-release", JSON.stringify(value));
+    if (value) { if (JSON.stringify(value) !== JSON.stringify(releaseCache?.value)) await c.env.PUBLIC.put("plugin-release", JSON.stringify(value)); }
     else {
       try { value = JSON.parse((await c.env.PUBLIC.get("plugin-release")) ?? "null") as PluginRelease | null; } catch { value = null; }
     }
