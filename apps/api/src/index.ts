@@ -4,6 +4,7 @@ import { plugin } from "./plugin.ts";
 import { intelPlugin } from "./intel.ts";
 import { auth } from "./auth.ts";
 import { dashboard } from "./dashboard.ts";
+import { releases } from "./releases.ts";
 import { scheduled } from "./cron.ts";
 
 const app = new Hono<AppEnv>();
@@ -31,6 +32,7 @@ app.use("*", async (c, next) => {
 
 app.route("/", plugin);
 app.route("/", intelPlugin);
+app.route("/", releases);
 app.route("/api/auth", auth);
 app.route("/api", dashboard);
 app.get("/v1/health", (c) => c.json({ ok: true }));

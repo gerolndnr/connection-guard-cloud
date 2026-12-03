@@ -3,7 +3,7 @@ import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDismissed } from "../dismissed.ts";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, Eye, Server, ShieldCheck } from "lucide-react";
-import { api, ApiError, type Install, type Range } from "../api.ts";
+import { api, ApiError, type Install, type PluginRelease, type Range } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
 import { TallyChart } from "../components/TallyChart.tsx";
 import { Attention } from "../components/Attention.tsx";
@@ -14,6 +14,7 @@ import { SetupChecklist } from "../components/SetupChecklist.tsx";
 import { ReviewPrompt } from "../components/ReviewPrompt.tsx";
 import { readReviewState, shouldAskForReview } from "../review.ts";
 import { notes, providers, providerProblem, type ProviderRow } from "../health.ts";
+import { updateState, urgent } from "../updates.ts";
 import { ago, countryName, ms, num, pct, platformName, reasonText, serverName } from "../format.ts";
 import { track } from "../analytics.ts";
 import { sourceLabel } from "../sources.ts";
@@ -87,8 +88,9 @@ function ProviderLine({ p }: { p: ProviderRow }) {
   );
 }
 
-function ServerRow({ i }: { i: Install }) {
+function ServerRow({ i, release }: { i: Install; release: PluginRelease | null }) {
   const mode = i.status?.mode;
+  const update = updateState(i, release);
   return (
     <tr>
       <td>
@@ -100,7 +102,15 @@ function ServerRow({ i }: { i: Install }) {
           </div>
         </div>
       </td>
-      <td className="mono hidden text-[0.8125rem] text-fg-2 sm:table-cell">v{i.plugin_version}</td>
+      <td className="hidden whitespace-nowrap text-[0.8125rem] sm:table-cell">
+        <span className="mono text-fg-2">v{i.plugin_version}</span>
+        {update && (
+          <span className={`ml-2 ${update.withdrawn || urgent(update) ? "font-medium text-danger-text" : "text-fg-3"}`}
+            title={update.withdrawn ? `Withdrawn: ${update.withdrawn}` : `${update.version} is out${update.severity === "normal" ? "" : ` (${update.severity})`}`}>
+            {update.withdrawn ? `withdrawn · ${update.version}` : `→ ${update.version}`}
+          </span>
+        )}
+      </td>
       <td>{mode === "ENFORCE" ? <span className="badge badge-neutral"><ShieldCheck aria-hidden className="size-3" strokeWidth={2.5} />Enforce</span> : mode === "OBSERVE" ? <span className="badge badge-would"><Eye aria-hidden className="size-3" strokeWidth={2.5} />Observe</span> : null}</td>
       <td className="num whitespace-nowrap text-right text-[0.8125rem]">
         {i.online ? <span className="text-fg-3">{ago(i.last_seen_at)}</span> : <span className="font-medium text-danger-text">Offline<span className="hidden sm:inline"> · {ago(i.last_seen_at)}</span></span>}
@@ -292,7 +302,7 @@ export function Overview() {
             <div className="overflow-x-auto">
               <table className="table">
                 <thead><tr><th scope="col">Server</th><th scope="col" className="hidden sm:table-cell">Version</th><th scope="col">Mode</th><th scope="col" className="text-right">Last report</th></tr></thead>
-                <tbody>{installs.map((i) => <ServerRow key={i.id} i={i} />)}</tbody>
+                <tbody>{installs.map((i) => <ServerRow key={i.id} i={i} release={release.data?.release ?? null} />)}</tbody>
               </table>
             </div>
           </section>

@@ -41,6 +41,8 @@ const SourceId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const CAPABILITY = {
   /** `access_rule.add` honours `expires_at` and removes the rule by itself when it expires. */
   RULE_EXPIRY: "rule_expiry",
+  /** `/cg update install` downloads, verifies and prepares a release, so the dashboard can suggest it. */
+  UPDATE_COMMAND: "update_command",
 } as const;
 export const Capability = z.string().regex(/^[a-z][a-z0-9_.-]{0,31}$/);
 const CountryCode = z.string().regex(/^[A-Z]{2}$/);
