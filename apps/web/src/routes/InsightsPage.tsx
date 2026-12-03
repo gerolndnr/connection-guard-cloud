@@ -120,7 +120,7 @@ export function InsightsPage() {
             </Card>
 
             <Card id="services-h" title="Detection services compared"
-              description={<>How each VPN detection service answered. <strong className="font-medium text-fg">Disagreed</strong> counts logins where another service also answered and came to the other verdict. Services often disagree on hosting and relay networks; a high share is a reason to require more than one vote, not proof that one service is wrong.</>}>
+              description={<>Connection Guard Intel counts under <strong className="font-medium text-fg">Answered</strong> when it checks its lists, even without a match. <strong className="font-medium text-fg">Disagreed</strong> counts opposite VPN verdicts. Services often differ on hosting and relay networks; that alone does not mean either is wrong.</>}>
               {services.length === 0 ? <Empty>No VPN lookups in the last {HISTORY_DAYS} days.</Empty> : (
                 <div className="relative overflow-x-auto">
                   <table className="table">
