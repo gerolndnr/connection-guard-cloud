@@ -38,4 +38,28 @@ describe("insights", () => {
     expect(rows[0]).toMatchObject({ asked: 3, answered: 3, positive: 1, cached: 1, comparable: 1, disagreed: 1, medianMs: 100 });
     expect(rows[1]).toMatchObject({ asked: 2, answered: 1, comparable: 1, disagreed: 1, medianMs: 100 });
   });
+
+  it("counts completed Intel list checks as answers without treating a miss as a vote", () => {
+    const data_as_of = Date.UTC(2026, 11, 2);
+    const intel = (over: Partial<Src>) => src({ id: "connectionguard-intel", status: "UNKNOWN", reason: "NO_EVIDENCE", duration_ms: 2, ...over });
+    const rows = compareServices([
+      ev({ sources: [intel({ data_as_of }), src({ status: "POSITIVE" })] }),
+      ev({ sources: [intel({ data_as_of, from_cache: true })] }),
+      ev({ sources: [intel({ data_as_of, status: "POSITIVE", reason: "NONE", duration_ms: 4 }), src({})] }),
+    ]);
+    expect(rows[0]).toMatchObject({ id: "connectionguard-intel", asked: 3, answered: 3, positive: 1, cached: 1, comparable: 1, disagreed: 1, medianMs: 2 });
+    expect(rows[1]).toMatchObject({ id: "proxycheck", asked: 2, answered: 2, comparable: 1, disagreed: 1 });
+  });
+
+  it("keeps missing and stale Intel data and inconclusive external checks out of Answered", () => {
+    const data_as_of = Date.UTC(2026, 11, 2);
+    const rows = compareServices([
+      ev({ sources: [src({ id: "connectionguard-intel", status: "UNKNOWN", reason: "NO_EVIDENCE" })] }),
+      ev({ sources: [src({ id: "connectionguard-intel", status: "UNKNOWN", reason: "NO_EVIDENCE", data_as_of: null })] }),
+      ev({ sources: [src({ id: "connectionguard-intel", status: "UNKNOWN", reason: "STALE_DATA", data_as_of })] }),
+      ev({ sources: [src({ id: "blackbox", status: "UNKNOWN", reason: "NO_EVIDENCE" })] }),
+    ]);
+    expect(rows[0]).toMatchObject({ id: "connectionguard-intel", asked: 3, answered: 0, comparable: 0, medianMs: null });
+    expect(rows[1]).toMatchObject({ id: "blackbox", asked: 1, answered: 0 });
+  });
 });

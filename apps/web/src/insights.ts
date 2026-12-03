@@ -71,7 +71,7 @@ export interface ServiceRow {
   /** Median answer time of fresh (not cached) answers, or null when there were none. */
   medianMs: number | null;
   cached: number;
-  /** Logins where another service also answered. */
+  /** Logins where this service and another both gave a verdict. */
   comparable: number;
   /** Of those, logins where this service's verdict differed from another's. */
   disagreed: number;
@@ -82,21 +82,24 @@ export function compareServices(events: RegisterEvent[]): ServiceRow[] {
   const rows = new Map<string, ServiceRow & { times: number[] }>();
   for (const e of events) {
     const sources = vpnSources(e);
-    const answered = sources.filter((s) => s.status !== "UNKNOWN");
+    const votes = sources.filter((s) => s.status !== "UNKNOWN");
     for (const s of sources) {
       // The same service can carry another index on another server ("proxycheckvpnprovider-0"/"-1").
       const key = sourceKey(s.id);
       const row = rows.get(key) ?? { id: key, asked: 0, answered: 0, positive: 0, medianMs: null, cached: 0, comparable: 0, disagreed: 0, times: [] };
       row.asked++;
       if (s.from_cache) row.cached++;
-      if (s.status !== "UNKNOWN") {
+      // Intel reports NO_EVIDENCE both for a completed list check and for a missing snapshot.
+      // Only a completed check carries a snapshot date with that reason.
+      const intelChecked = key === "connectionguard-intel" && s.reason === "NO_EVIDENCE" && (s.data_as_of ?? 0) > 0;
+      if (s.status !== "UNKNOWN" || intelChecked) {
         row.answered++;
         if (s.status === "POSITIVE") row.positive++;
         if (!s.from_cache) row.times.push(s.duration_ms);
-        if (answered.length >= 2) {
-          row.comparable++;
-          if (answered.some((o) => o !== s && o.status !== s.status)) row.disagreed++;
-        }
+      }
+      if (s.status !== "UNKNOWN" && votes.length >= 2) {
+        row.comparable++;
+        if (votes.some((o) => o !== s && o.status !== s.status)) row.disagreed++;
       }
       rows.set(key, row);
     }
