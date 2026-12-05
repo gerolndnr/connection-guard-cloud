@@ -9,7 +9,7 @@ related_targets: []
 
 Mode: Operate. Audience: hobby admin of a small Minecraft server (see PRODUCT.md). Job: link a server in under two minutes; on every visit answer "is everything OK?" and then "who was refused, and why?".
 
-Surfaces: `/` (sign-in, first welcome, network list), `/link/:code`, `/account`; sign-in, linking and the first welcome share the split first-run frame (task left, product preview or server summary right); inside a network: `/n/:id` overview, `/register` decisions with filters and the "why" sheet, `/insights`, `/players`, `/settings` (servers list and one server's settings), `/setup`, `/rules` (access rules), `/team`, `/alerts`, `/activity`, `/data`. The old `/n/:id/network` page redirects to `/rules`.
+Surfaces: `/` (sign-in, first welcome, network list), `/link/:code`, `/account`; sign-in, linking, joining by invitation and the first welcome share the split first-run frame (task left, product preview or server summary right); inside a network: `/n/:id` overview, `/register` decisions with filters and the "why" sheet, `/insights`, `/players`, `/settings` (servers list and one server's settings), `/setup`, `/rules` (access rules), `/team`, `/alerts`, `/activity`, `/data`. The old `/n/:id/network` page redirects to `/rules`.
 
 ## Direction contract
 

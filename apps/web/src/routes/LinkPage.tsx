@@ -218,7 +218,7 @@ export function LinkPage() {
                 className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
               <span>
                 I am authorised to accept the <a href="https://connectionguard.net/terms" target="_blank" rel="noopener" className="underline decoration-line-strong underline-offset-4 hover:decoration-fg">terms of service</a> and
-                the <a href="https://connectionguard.net/dpa" target="_blank" rel="noopener" className="underline decoration-line-strong underline-offset-4 hover:decoration-fg">data processing agreement</a> {dpaVersion && `(version ${dpaVersion}) `}for this network, and I accept them.
+                the <a href="https://connectionguard.net/dpa" target="_blank" rel="noopener" className="underline decoration-line-strong underline-offset-4 hover:decoration-fg">data processing agreement</a> {dpaVersion && <><span className="whitespace-nowrap">(version {dpaVersion})</span>{" "}</>}for this network, and I accept them.
                 <span className="mt-1 block text-[0.75rem] text-fg-3">Binding German versions: <a href="https://connectionguard.net/nutzungsbedingungen" target="_blank" rel="noopener" lang="de" className="underline decoration-line-strong underline-offset-4">Nutzungsbedingungen</a>, <a href="https://connectionguard.net/avv" target="_blank" rel="noopener" lang="de" className="underline decoration-line-strong underline-offset-4">AVV</a></span>
               </span>
             </label>
