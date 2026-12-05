@@ -13,7 +13,7 @@ export function ReviewPrompt({ checks, found }: { checks: number; found: number 
   const review = (target: keyof typeof REVIEW_LINKS) => answer({ state: "done" }, "review_prompt_clicked", { target });
 
   return (
-    <section aria-labelledby="review-h" className="card mt-4 flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
+    <section aria-labelledby="review-h" className="card flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
       <Star aria-hidden className="hidden size-5 shrink-0 text-accent sm:block" />
       <div className="min-w-0 flex-1">
         <h2 id="review-h" className="font-medium">Is Connection Guard keeping your server clean?</h2>

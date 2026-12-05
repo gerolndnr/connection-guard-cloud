@@ -33,7 +33,7 @@ export function DpaUpdate({ networkId }: { networkId: string }) {
 
   return (
     <section aria-label="Data processing agreement update" className="border-b border-line bg-subtle">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 text-[0.8125rem] sm:flex-nowrap sm:px-6">
+      <div className="page flex flex-wrap items-start gap-x-4 gap-y-2 py-3 text-[0.8125rem] sm:flex-nowrap">
         <FileText aria-hidden className="size-4 shrink-0 text-fg-2" />
         <div className="min-w-0 flex-1 basis-[calc(100%_-_2rem)] sm:basis-auto">
           <p><span className="font-medium">Updated terms and data processing agreement ({version}).</span>{" "}

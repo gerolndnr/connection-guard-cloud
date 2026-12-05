@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink, LoaderCircle, RefreshCw, Search } from "luci
 import type { ContributionKind, PlayerFlag, SectionStatus, SourceRef } from "@cg/protocol/intel";
 import { api, ApiError, type IntelSettings, type PlayerReport } from "../api.ts";
 import { Shell, useConfig } from "../components/Shell.tsx";
+import { Narrow, PageHeader } from "../components/Page.tsx";
 import { Row, Section, Switch } from "../components/Form.tsx";
 import { ago, num } from "../format.ts";
 import { intelReady, parseUuid, useIntel } from "../intel.ts";
@@ -32,14 +33,8 @@ export function PlayersPage() {
   const s = intel.data;
   return (
     <Shell networkId={networkId}>
-      <div className="mx-auto max-w-3xl space-y-6 pb-16">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.025em]">Players</h1>
-          <p className="mt-1 max-w-prose text-fg-2">
-            What other networks and public sources know about an account: punishments, account history, gameplay, possible alts and where it plays.
-            It helps staff decide whether to look closer. It never refuses anyone.
-          </p>
-        </div>
+      <Narrow className="space-y-6">
+        <PageHeader title="Players" description="What other networks and public sources know about an account: punishments, account history, gameplay, possible alts and where it plays. It helps staff decide whether to look closer. It never refuses anyone." />
         {intel.isPending ? <div className="skeleton h-40" /> : !s ? (
           <p role="alert" className="text-danger-text">{intel.error instanceof ApiError && intel.error.status === 404 ? "This network does not exist or you are not a member." : "Could not load Player Intelligence. Try again."}</p>
         ) : (
@@ -52,7 +47,7 @@ export function PlayersPage() {
             {s.available && s.offered && <Sources settings={s} />}
           </>
         )}
-      </div>
+      </Narrow>
     </Shell>
   );
 }
@@ -97,9 +92,9 @@ function Availability({ networkId, settings: s }: { networkId: string; settings:
   }
 
   return (
-    <div className="card px-6 py-5">
-      <h2 className="text-base font-semibold tracking-[-0.01em]">{title}</h2>
-      <p className="mt-1 max-w-prose text-[0.875rem] leading-relaxed text-fg-2">{body}</p>
+    <div className="card px-5 py-5">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <p className="mt-1 max-w-prose text-[0.8125rem] leading-relaxed text-fg-2">{body}</p>
       {s.available && s.offered && (
         <p className="mt-2 text-[0.8125rem] text-fg-2">
           <a href="https://connectionguard.net/avv" target="_blank" rel="noopener" className="underline underline-offset-4">Read the binding German agreement</a>
@@ -151,7 +146,7 @@ function Lookup({ networkId, current }: { networkId: string; current: string | u
   }
 
   return (
-    <section aria-label="Look up a player" className="card px-6 py-5">
+    <section aria-label="Look up a player" className="card px-5 py-5">
       <form onSubmit={submit} className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Name or UUID</span>
@@ -204,7 +199,7 @@ function Report({ networkId, uuid, settings }: { networkId: string; uuid: string
   if (report.isPending) return <div className="skeleton h-72" />;
   if (!r) {
     const code = report.error instanceof ApiError ? report.error.code : "";
-    return <p role="alert" className="card px-6 py-5 text-danger-text">{errorText[code] ?? "Could not load the report. Try again."}</p>;
+    return <p role="alert" className="card px-5 py-5 text-danger-text">{errorText[code] ?? "Could not load the report. Try again."}</p>;
   }
   const name = r.sections.account?.names?.[0]?.name ?? names.get(uuid) ?? null;
   const pending = report.data?.retry_in != null;
@@ -212,7 +207,7 @@ function Report({ networkId, uuid, settings }: { networkId: string; uuid: string
   return (
     <div className="space-y-6">
       <section aria-label="Summary" className="card">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-6 py-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-5">
           <div className="ph-no-capture min-w-0">
             <h2 className="text-lg font-semibold tracking-[-0.01em]">{name ?? "Unknown name"}</h2>
             <p className="mono break-all text-[0.8125rem] text-fg-2">{uuid}</p>
@@ -229,9 +224,9 @@ function Report({ networkId, uuid, settings }: { networkId: string; uuid: string
             {r.flags.map((f) => <FlagRow key={f.code} flag={f} />)}
           </ul>
         ) : (
-          <p className="px-6 py-4 text-[0.875rem] text-fg-2">Nothing stands out. No source knows anything about this account that staff should check.</p>
+          <p className="px-5 py-4 text-[0.875rem] text-fg-2">Nothing stands out. No source knows anything about this account that staff should check.</p>
         )}
-        <p className="border-t border-line px-6 py-3 text-[0.75rem] leading-relaxed text-fg-3">
+        <p className="border-t border-line px-5 py-3 text-[0.75rem] leading-relaxed text-fg-3">
           Reports inform staff and are not proof; accounts change hands and sources make mistakes. Do not punish anyone on a report alone.{" "}
           <Link to="/n/$networkId/register" params={{ networkId }} search={{ q: uuid }} className="underline underline-offset-4 hover:text-fg">This player's decisions</Link>
         </p>
@@ -250,7 +245,7 @@ const severityText = { warning: "Check", notice: "Notice", info: "Info" } as con
 
 function FlagRow({ flag }: { flag: PlayerFlag }) {
   return (
-    <li className="flex items-start gap-3 px-6 py-3">
+    <li className="flex items-start gap-3 px-5 py-3">
       <span className={`badge ${severityStyle[flag.severity]} mt-px h-5 w-16 shrink-0 justify-center text-[0.6875rem]`}>{severityText[flag.severity]}</span>
       <span className="text-[0.875rem]">{flag.text}</span>
     </li>
@@ -278,7 +273,7 @@ function Part({ title, status, sources, children }: { title: string; status: Sec
 
 function Fact({ label, children, help }: { label: string; children: ReactNode; help?: string }) {
   return (
-    <div className="grid gap-1 px-6 py-3 text-[0.875rem] sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-6">
+    <div className="grid gap-1 px-5 py-3 text-[0.875rem] sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-6">
       <dt className="text-fg-2">{label}{help && <span className="mt-0.5 block text-[0.75rem] leading-relaxed text-fg-3">{help}</span>}</dt>
       <dd className="num min-w-0">{children}</dd>
     </div>
@@ -475,7 +470,7 @@ function Keys({ networkId, settings: s }: { networkId: string; settings: IntelSe
       {s.keys.length > 0 && (
         <ul className="divide-y divide-line">
           {s.keys.map((k) => (
-            <li key={k.id} className="flex items-center justify-between gap-4 px-6 py-3">
+            <li key={k.id} className="flex items-center justify-between gap-4 px-5 py-3">
               <div className="min-w-0">
                 <p className="flex items-baseline gap-2"><span className="truncate font-medium">{k.name}</span><span className="mono shrink-0 text-[0.75rem] text-fg-3">cgk_…{k.hint}</span></p>
                 <p className="text-[0.75rem] text-fg-3">Created {ago(k.created_at)}{k.created_by_name ? ` by ${k.created_by_name}` : ""}{k.revoked_at ? ` · revoked ${ago(k.revoked_at)}` : ""}</p>
@@ -485,7 +480,7 @@ function Keys({ networkId, settings: s }: { networkId: string; settings: IntelSe
           ))}
         </ul>
       )}
-      <div className="px-6 py-5">
+      <div className="px-5 py-5">
         <form onSubmit={create} className="flex gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">Key name</span>
@@ -515,7 +510,7 @@ function Sources({ settings: s }: { settings: IntelSettings }) {
     <Section title="Sources" description="Where reports come from besides linked networks. Answers are cached, so a report is quick even when a source is slow.">
       <ul className="divide-y divide-line">
         {s.sources.map((src) => (
-          <li key={src.id} className="flex items-center justify-between gap-4 px-6 py-3 text-[0.875rem]">
+          <li key={src.id} className="flex items-center justify-between gap-4 px-5 py-3 text-[0.875rem]">
             <span>{src.name}</span>
             <span className={`badge ${src.available ? "badge-admitted" : "badge-neutral"}`}>{src.available ? "Connected" : "Not connected yet"}</span>
           </li>

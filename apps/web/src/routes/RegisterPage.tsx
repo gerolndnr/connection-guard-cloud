@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { api, type RegisterEvent } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
+import { PageHeader, ScopeSelect } from "../components/Page.tsx";
 import { DecisionTable, WhySheet, displayName } from "../components/Register.tsx";
 import { usePlayerNames } from "../players.ts";
 import { track } from "../analytics.ts";
@@ -50,14 +51,9 @@ export function RegisterPage() {
     <>
     <Shell networkId={networkId}>
       <div className={selected ? "lg:mr-[29.5rem]" : ""}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-[-0.025em]">Decisions</h1>
-            <p className="mt-1 text-fg-2">Every checked connection, newest first. Select one to see why.</p>
-          </div>
-        </div>
+        <PageHeader title="Decisions" description="Every checked connection, newest first. Select one to see why." actions={<ScopeSelect installs={installs} />} />
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="group" aria-label="Filter" className="segmented">
             {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); track("decisions_filtered", { filter: f.id }); }}>{f.label}</button>)}
           </div>

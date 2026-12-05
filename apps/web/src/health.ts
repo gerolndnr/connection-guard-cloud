@@ -153,7 +153,7 @@ export function notes(installs: Install[], now = Date.now(), release: PluginRele
       tone: "pencil",
       title: observing.length === installs.length ? "Observing only: nothing is refused yet" : `${observing.length} of ${installs.length} servers only observe`,
       detail: "Watch the decisions for a few days. When the \"Would refuse\" entries look right, switch to Enforce.",
-      settingsLink: "Switch in Settings",
+      settingsLink: "Switch in server settings",
     });
   }
   const seen = new Set<string>();

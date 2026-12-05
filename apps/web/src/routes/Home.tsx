@@ -1,4 +1,4 @@
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { Shell, useMe } from "../components/Shell.tsx";
 import { SignIn } from "../components/SignIn.tsx";
@@ -46,9 +46,10 @@ function HowItWorks() {
 
 export function Home() {
   const me = useMe();
+  const { all } = useSearch({ from: "/" });
   if (me.isPending) return <Shell><div className="skeleton mx-auto h-64 max-w-md" /></Shell>;
   const data = me.data;
-  if (data && data.networks.length === 1) return <Navigate to="/n/$networkId" params={{ networkId: data.networks[0]!.id }} replace />;
+  if (data && data.networks.length === 1 && !all) return <Navigate to="/n/$networkId" params={{ networkId: data.networks[0]!.id }} replace />;
 
   if (!data) {
     return (

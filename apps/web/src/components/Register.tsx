@@ -258,7 +258,7 @@ function Fixes({ event, networkId, playerName, installs }: { event: RegisterEven
       const res = await api.addRule(networkId, { effect: f.effect, scope: f.scope, target: f.target, note, expires_in_minutes: limited });
       const n = res.servers ?? servers;
       const span = limited ? ` ${RULE_DURATIONS.find((d) => d.minutes === limited)?.long ?? ""}` : "";
-      setDone((d) => ({ ...d, [f.key]: res.duplicate ? "Already a rule. Remove it under Network to change it."
+      setDone((d) => ({ ...d, [f.key]: res.duplicate ? "Already a rule. Remove it under Access rules to change it."
         : `Done${span}, on ${n} ${n === 1 ? "server" : "servers"}. Applies within a minute.${res.skipped ? ` Not sent to ${res.skipped} older ${res.skipped === 1 ? "server" : "servers"} that can't end it on time.` : ""}` }));
       track("decision_fix", { fix: f.key, verdict: v, minutes: limited });
     } catch (err) {
@@ -311,7 +311,7 @@ function Fixes({ event, networkId, playerName, installs }: { event: RegisterEven
         </li>}
       </ul>
       <p className="mt-2 text-[0.75rem] text-fg-3">
-        Rules you add here are listed under Network, where you can remove them.
+        Rules you add here are listed under Access rules, where you can remove them.
         {flagged && expiryServers === 0 && " Letting someone in for a limited time needs a newer Connection Guard on your servers."}
       </p>
     </section>

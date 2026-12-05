@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider, createRootRoute, createRoute, createRouter, Outlet, useRouterState } from "@tanstack/react-router";
+import { RouterProvider, createRootRoute, createRoute, createRouter, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
@@ -14,7 +14,7 @@ import { SettingsPage } from "./routes/SettingsPage.tsx";
 import { SetupPage } from "./routes/SetupPage.tsx";
 import { NotFound } from "./routes/NotFound.tsx";
 import { InsightsPage } from "./routes/InsightsPage.tsx";
-import { NetworkPage } from "./routes/NetworkPage.tsx";
+import { ActivityPage, AlertsPage, DataPage, RulesPage, TeamPage } from "./routes/NetworkPage.tsx";
 import { AccountPage } from "./routes/AccountPage.tsx";
 import { InvitePage } from "./routes/InvitePage.tsx";
 import { PlayersPage } from "./routes/PlayersPage.tsx";
@@ -60,7 +60,8 @@ function Telemetry() {
 }
 
 const root = createRootRoute({ component: () => <><Telemetry /><Outlet /></>, notFoundComponent: NotFound });
-const home = createRoute({ getParentRoute: () => root, path: "/", component: Home });
+// ?all keeps the network list open for someone with a single network (the switcher's "All networks").
+const home = createRoute({ getParentRoute: () => root, path: "/", component: Home, validateSearch: (s: Record<string, unknown>): { all?: boolean } => (s.all === true || s.all === "true" ? { all: true } : {}) });
 // ?src= tells which hint brought the operator here: the console notice, the in-game join message or /cg cloud link.
 const LINK_SOURCES = ["console", "join", "command"] as const;
 const linkSearch = (s: Record<string, unknown>): { src?: (typeof LINK_SOURCES)[number] } =>
@@ -93,11 +94,20 @@ const networkSearch = (s: Record<string, unknown>): { server?: string; rule?: st
   ...(typeof s.rule === "string" && s.rule.length <= 80 ? { rule: s.rule } : {}),
   ...(s.effect === "ALLOW" || s.effect === "DENY" || s.effect === "EXEMPT" ? { effect: s.effect } : {}),
 });
-const network = createRoute({ getParentRoute: () => root, path: "/n/$networkId/network", component: NetworkPage, validateSearch: networkSearch });
+const rules = createRoute({ getParentRoute: () => root, path: "/n/$networkId/rules", component: RulesPage, validateSearch: networkSearch });
+const team = createRoute({ getParentRoute: () => root, path: "/n/$networkId/team", component: TeamPage, validateSearch: serverSearch });
+const alerts = createRoute({ getParentRoute: () => root, path: "/n/$networkId/alerts", component: AlertsPage, validateSearch: serverSearch });
+const activity = createRoute({ getParentRoute: () => root, path: "/n/$networkId/activity", component: ActivityPage, validateSearch: serverSearch });
+const data = createRoute({ getParentRoute: () => root, path: "/n/$networkId/data", component: DataPage, validateSearch: serverSearch });
+// The old combined page: links in Discord alerts and bookmarks land on the rules, where it started.
+const network = createRoute({
+  getParentRoute: () => root, path: "/n/$networkId/network", validateSearch: networkSearch,
+  beforeLoad: ({ params, search }) => { throw redirect({ to: "/n/$networkId/rules", params, search, replace: true }); },
+});
 const account = createRoute({ getParentRoute: () => root, path: "/account", component: AccountPage });
 const invite = createRoute({ getParentRoute: () => root, path: "/invite/$token", component: InvitePage });
 
-const router = createRouter({ routeTree: root.addChildren([home, link, overview, register, players, insights, settings, setup, network, account, invite]), defaultPreload: "intent" });
+const router = createRouter({ routeTree: root.addChildren([home, link, overview, register, players, insights, settings, setup, rules, team, alerts, activity, data, network, account, invite]), defaultPreload: "intent" });
 
 declare module "@tanstack/react-router" {
   interface Register { router: typeof router }
