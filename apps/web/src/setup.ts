@@ -1,6 +1,6 @@
-// First-run logic shared by the setup assistant and the overview checklist.
+// First-run logic shared by the setup assistant and the overview's attention notes.
 import type { ConfigSnapshot } from "@cg/protocol";
-import { api, type Install } from "./api.ts";
+import type { Install } from "./api.ts";
 
 type Secret = { set: boolean; hint: string | null };
 const secret = (s: ConfigSnapshot | null | undefined, path: string) => (s?.[path] as Secret | undefined)?.set ?? false;
@@ -47,13 +47,4 @@ export function lookupsPerDay(lookups24h: number, install: Pick<Install, "create
   return Math.round(ageHours >= 24 ? lookups24h : (lookups24h / ageHours) * 24);
 }
 
-/**
- * Switches one server to ENFORCE without dropping anything else the dashboard manages:
- * the desired config replaces the overlay, so the current managed values are sent along.
- */
-export async function switchToEnforce(installId: string) {
-  const cfg = await api.serverConfig(installId);
-  const keep = Object.fromEntries(Object.entries(cfg.desired?.reset ? {} : cfg.desired?.values ?? {})
-    .filter(([k]) => cfg.managed.includes(k)));
-  return api.saveConfig(installId, { values: { ...keep, "operation.mode": "ENFORCE" }, secrets: {}, apply_to: "server" });
-}
+

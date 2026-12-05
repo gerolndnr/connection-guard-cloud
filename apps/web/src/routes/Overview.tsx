@@ -11,10 +11,9 @@ import { Attention } from "../components/Attention.tsx";
 import { displayName } from "../components/Register.tsx";
 import { usePlayerNames } from "../players.ts";
 import { StatusDot } from "../components/Badge.tsx";
-import { SetupChecklist, checklistShown } from "../components/SetupChecklist.tsx";
 import { ReviewPrompt } from "../components/ReviewPrompt.tsx";
 import { readReviewState, shouldAskForReview } from "../review.ts";
-import { notes, providers, providerProblem, type ProviderRow } from "../health.ts";
+import { notes, providers, providerProblem, type Note, type ProviderRow } from "../health.ts";
 import { updateState, urgent } from "../updates.ts";
 import { ago, countryName, ms, num, pct, platformName, reasonLabel, reasonText, serverName, verdict } from "../format.ts";
 import { track } from "../analytics.ts";
@@ -213,10 +212,7 @@ export function Overview() {
   const t = stats.data?.totals;
   const anyObserving = installs.some((i) => i.status?.mode === "OBSERVE");
   const observing = installs.length > 0 && installs.every((i) => i.status?.mode === "OBSERVE");
-  const hasDecisions = recent.length > 0 || (t?.checks ?? 0) > 0;
-  // The checklist already asks for the switch to Enforce; the same request in the list below would be said twice.
-  const withChecklist = net.data ? checklistShown(networkId, allInstalls, net.data.role, hasDecisions) : false;
-  const allNotes = notes(installs, Date.now(), release.data?.release ?? null).filter((n) => !(withChecklist && n.id === "observe"));
+  const allNotes = notes(installs, Date.now(), release.data?.release ?? null);
   const attention = allNotes.filter((n) => !isDismissed(n));
   const dismissedCount = allNotes.length - attention.length;
   const dismissTracked: typeof dismiss = (n) => { track("issue_dismissed", { kind: n.id.split(":")[0], tone: n.tone }); dismiss(n); };
@@ -227,6 +223,11 @@ export function Overview() {
       {label} <ArrowRight aria-hidden className="size-3.5" />
     </Link>
   );
+  const fixLink = canManage ? (fix: NonNullable<Note["fix"]>) => (
+    <Link to={(fix.page === "setup" ? "/n/$networkId/setup" : "/n/$networkId/settings") as never} params={{ networkId } as never}
+      search={(fix.installId ? { server: fix.installId } : {}) as never} hash={fix.hash}
+      className="btn btn-secondary h-7 px-2.5 text-[0.8125rem] no-underline">{fix.label}</Link>
+  ) : undefined;
   const actions = attention.filter((n) => n.tone === "action").length;
   const tips = attention.length - actions;
   const lastSeen = installs.reduce((m, i) => Math.max(m, i.last_seen_at), 0);
@@ -268,10 +269,6 @@ export function Overview() {
       </>} />
 
       <div className="space-y-4">
-        {net.data && (
-          <SetupChecklist networkId={networkId} installs={allInstalls} role={net.data.role} hasDecisions={hasDecisions} wouldRefuse={t?.would_refuse ?? 0} />
-        )}
-
         {attention.length > 0 && (
           <Panel id="attention" title={<>
             {actions > 0 ? <CircleAlert aria-hidden className="size-4 text-danger" /> : <Info aria-hidden className="size-4 text-warn" />}
@@ -281,7 +278,7 @@ export function Overview() {
             {anyObserving && <span className="badge badge-would hidden sm:inline-flex"><Eye aria-hidden className="size-3" strokeWidth={2.5} />{observing ? "Observe mode" : "Some servers observe"}</span>}
             {dismissedCount > 0 && <button type="button" className="hidden underline decoration-line-strong underline-offset-4 hover:text-fg sm:inline" onClick={restoreAll}>{dismissedCount} dismissed</button>}
           </>}>
-            <Attention notes={attention} limit={3} onDismiss={dismissTracked} onRemoveServer={removeServer} settingsLink={settingsLink} />
+            <Attention notes={attention} limit={3} onDismiss={dismissTracked} onRemoveServer={removeServer} settingsLink={settingsLink} fixLink={fixLink} />
           </Panel>
         )}
 

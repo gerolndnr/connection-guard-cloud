@@ -19,7 +19,7 @@ OWN-WORLD: Neutral grayscale on white (light) and #0a0a0a (dark); 1px hairline b
 
 STORY: Open overview, read the status line ("All systems normal" or what needs attention), scan the four KPI cards and the chart, check the latest decisions, open one to see why. The OBSERVE→ENFORCE step is a clear, quiet callout.
 
-FIRST VIEWPORT (since the December 2026 sidebar rework): fixed left sidebar with wordmark, network switcher, grouped navigation (Overview, Decisions, Insights · Protection: Servers, Access rules · Network: Team, Alerts, Activity, Data) and the account button. Page header with title, status line, server scope select and range segmented control. Compact setup bar while unfinished, one needs-attention card, a four-up KPI strip (Checked, Refused, Would refuse or Errors, VPN rate), the full-width chart, then Recent refusals beside Servers, then Providers, Decisions by reason and Top countries.
+FIRST VIEWPORT (since the December 2026 sidebar rework): fixed left sidebar with wordmark, network switcher, grouped navigation (Overview, Decisions, Insights · Protection: Servers, Access rules · Network: Team, Alerts, Activity, Data) and the account button. Page header with title, status line, server scope select and range segmented control. One needs-attention card (also carrying first-run setup: "not set up yet" with Start setup, missing API key), a four-up KPI strip (Checked, Refused, Would refuse or Errors, VPN rate), the full-width chart, then Recent refusals beside Servers, then Providers, Decisions by reason and Top countries.
 
 FORM: Canon (standing exit taken in plain words by the owner on 2026-10-03), reference product Vercel. No seed key.
 

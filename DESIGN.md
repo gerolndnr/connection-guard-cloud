@@ -327,7 +327,7 @@ Pages outside a network (sign-in, network list, account, linking, invitations) a
 
 Every page starts with the same page header: title, one line of context in `ink-2` (68ch max), and the page's controls on the right (server scope, range). Content below is cards with 16px gaps.
 
-The Overview reads top to bottom: page header with a status line ("All systems normal" / "Needs attention" · reporting count · last report), the compact setup bar while setup is unfinished, the needs-attention card, a four-up KPI strip (two-up below `lg`), the full-width chart, then Recent refusals beside Servers (7:5 from `lg`), then Providers, Decisions by reason and Top countries (three-up from `xl`). On phones the chart and the bottom row sit behind one "Show chart, providers and countries" button.
+The Overview reads top to bottom: page header with a status line ("All systems normal" / "Needs attention" · reporting count · last report), the needs-attention card, a four-up KPI strip (two-up below `lg`), the full-width chart, then Recent refusals beside Servers (7:5 from `lg`), then Providers, Decisions by reason and Top countries (three-up from `xl`). On phones the chart and the bottom row sit behind one "Show chart, providers and countries" button.
 
 One server's settings use a 10rem section index on the left and a 48rem form column from `lg`; the save bar is fixed to the bottom and aligned to the same columns. Tables scroll sideways inside their card and drop columns at `sm` and `md` rather than wrapping; on phones a dropped column's key value (such as the mode badge) moves next to the row's name.
 
@@ -390,10 +390,7 @@ A 240px sidebar on the `page` ground with a right hairline. From top: the wordma
 Below `lg` the same content opens as a drawer from the left over a dimmed page; Escape and navigation close it.
 
 ### Needs Attention
-One line per note inside one card: a 16px icon (red circle-alert for action, amber info for a tip), the title at 500 weight, a chevron when there is more, and a dismiss button. A line opens in place for the detail, a command, a settings link and, for a lost server, a confirmed remove. Three lines show; the rest sit behind "Show N more". The card header counts what needs the operator.
-
-### Setup Bar
-While setup is unfinished, one compact card: "Finish setting up", a five-segment progress bar with "N/5", the next step's title and one line, its action as the primary button, "All steps" to expand the list, and a dismiss button.
+The one place for "what is left to do", including first-run setup. One line per note inside one card: a 16px icon (red circle-alert for action, amber info for a tip), the title at 500 weight, a chevron when there is more, the note's fix as a 28px secondary button when there is one ("Start setup", "Add key"; hidden for viewers), and a dismiss button. A line opens in place for the detail, a command, a settings link and, for a lost server, a confirmed remove. Three lines show; the rest sit behind "Show N more". The card header counts what needs the operator.
 
 ### Decision Table
 - **Rows:** 44px tall with a hairline between rows; headers are 0.8125rem at 500 weight in `ink-2`, with 16px outer cell padding.
@@ -437,6 +434,7 @@ Stacked columns per hour or day, up to 24px wide, with a 4px rounded top. Bottom
 - **Don't** set KPI or table numbers in mono.
 - **Don't** bring back the top tab row or the breadcrumb server switcher; navigation lives in the sidebar, and the server scope is a page control.
 - **Don't** show a disabled primary button as a pale accent.
+- **Don't** add a second to-do surface (checklists, setup bars) next to Needs attention; a new kind of open task becomes a note there.
 
 ## Marketing Site (apps/site)
 

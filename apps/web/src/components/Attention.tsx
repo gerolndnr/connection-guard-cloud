@@ -6,10 +6,12 @@ import type { Note } from "../health.ts";
  * Needs-attention list: one line per note, red when the operator must act, amber when it is good to know. A line
  * opens in place to show what happened and what to do; each note can be dismissed.
  */
-export function Attention({ notes, onDismiss, onRemoveServer, settingsLink, limit }: {
+export function Attention({ notes, onDismiss, onRemoveServer, settingsLink, fixLink, limit }: {
   notes: Note[]; onDismiss?: (n: Note) => void; onRemoveServer?: ((installId: string) => Promise<void>) | undefined;
   /** Renders a link to the server settings with the given label (the router link lives with the caller). */
   settingsLink?: (label: string) => React.ReactNode;
+  /** Renders a note's fix as a small button (the router link lives with the caller); none for people who cannot act. */
+  fixLink?: ((fix: NonNullable<Note["fix"]>) => React.ReactNode) | undefined;
   /** Show this many lines first; the rest behind "Show more". */
   limit?: number;
 }) {
@@ -35,6 +37,7 @@ export function Attention({ notes, onDismiss, onRemoveServer, settingsLink, limi
                   <span className="min-w-0 flex-1 font-medium">{n.title}</span>
                   {more && <ChevronDown aria-hidden className={`mt-0.5 size-4 shrink-0 text-fg-3 transition-transform duration-150 group-hover:text-fg ${expanded ? "rotate-180" : ""}`} />}
                 </button>
+                {n.fix && fixLink && <div className="mt-1 shrink-0">{fixLink(n.fix)}</div>}
                 {onDismiss && (
                   <button type="button" className="btn btn-ghost mt-1 size-8 shrink-0 p-0" aria-label={`Dismiss: ${n.title}`} title="Dismiss" onClick={() => onDismiss(n)}>
                     <X className="size-3.5" />

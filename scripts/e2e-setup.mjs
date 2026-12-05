@@ -69,10 +69,10 @@ try {
   await page.screenshot({ path: `${outDir}/setup-6-it-works.png` });
   client.stdin.write("stop\n");
   await page.getByRole("button", { name: /Go to overview/ }).click();
-  await page.getByText("Finish setting up").waitFor({ timeout: 15_000 });
+  await page.getByRole("heading", { name: "Overview" }).waitFor({ timeout: 15_000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${outDir}/setup-7-overview.png`, fullPage: false });
-  log("overview shows the checklist");
+  log("overview opens after the setup");
   console.log("client:", clientOut.split("\n").filter(Boolean).slice(-3).join(" | "));
 } finally {
   proxy.stdin.write("shutdown\n");
