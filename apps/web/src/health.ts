@@ -3,6 +3,7 @@
 // dismissed note comes back only when the situation changes (a server drops out again, a new day's quota...).
 import type { Install, InstallError, PluginRelease } from "./api.ts";
 import { ago, num, serverName, versionAtLeast } from "./format.ts";
+import { hasQuotaKey, isConfigured } from "./setup.ts";
 import { sourceKey, sourceLabel } from "./sources.ts";
 import { updateNotes } from "./updates.ts";
 
@@ -14,6 +15,8 @@ export interface Note {
   settingsLink?: string;
   /** An outside link, such as a prefilled bug report. */
   link?: { href: string; label: string };
+  /** The one step that resolves the note, shown on its line: the setup assistant or a server's settings. */
+  fix?: { label: string; page: "setup" | "settings"; installId?: string | undefined; hash?: string | undefined };
 }
 const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
@@ -90,9 +93,30 @@ export function signalLabel(key: string): string {
   return `${sourceLabel(source)} ${SIGNAL_KINDS[kind] ?? kind}`;
 }
 
+/** Servers that report but were never set up, and servers that check VPNs without a key. Until these are fixed, little else matters. */
+export function setupNotes(installs: Install[]): Note[] {
+  const out: Note[] = [];
+  const reporting = installs.filter((i) => i.status?.config);
+  for (const i of reporting) {
+    if (isConfigured(i.status?.config, i.status?.managed)) continue;
+    out.push({ id: `unconfigured:${i.id}`, fingerprint: "1", tone: "action", title: `${serverName(i)} is not set up yet`,
+      detail: "Choose what to keep out: VPNs, countries, and how strict to start. Takes a minute.",
+      fix: { label: "Start setup", page: "setup", installId: i.id } });
+  }
+  const keyless = reporting.filter((i) => isConfigured(i.status?.config, i.status?.managed) && !hasQuotaKey(i.status?.config));
+  if (keyless.length > 0) {
+    const one = keyless.length === 1 ? keyless[0]! : null;
+    out.push({ id: "no-key", fingerprint: keyless.map((i) => i.id).sort().join(","), tone: "pencil",
+      title: one ? `Add a free API key on ${serverName(one)}` : `Add a free API key on ${keyless.length} servers`,
+      detail: `Without a key, ${one ? "it has" : "each has"} 100 lookups a day. When they run out, players get in unchecked.`,
+      fix: { label: "Add key", page: "settings", installId: one?.id, hash: "vpn" } });
+  }
+  return out;
+}
+
 export function notes(installs: Install[], now = Date.now(), release: PluginRelease | null = null): Note[] {
   // A newer, urgent or replacement release (updates.ts). Each comes back for every new release, also after a dismissal.
-  const out: Note[] = updateNotes(installs, release);
+  const out: Note[] = [...setupNotes(installs), ...updateNotes(installs, release)];
   for (const i of installs) {
     const coverage = i.status?.vpn_unchecked_allowed;
     if (coverage && coverage.total > 0) {
@@ -153,7 +177,7 @@ export function notes(installs: Install[], now = Date.now(), release: PluginRele
       tone: "pencil",
       title: observing.length === installs.length ? "Observing only: nothing is refused yet" : `${observing.length} of ${installs.length} servers only observe`,
       detail: "Watch the decisions for a few days. When the \"Would refuse\" entries look right, switch to Enforce.",
-      settingsLink: "Switch in Settings",
+      settingsLink: "Switch in server settings",
     });
   }
   const seen = new Set<string>();

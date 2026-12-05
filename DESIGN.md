@@ -53,7 +53,7 @@ typography:
   title:
     fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.875rem"
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.43
   wordmark:
     fontFamily: "Geist Variable, ui-sans-serif, system-ui, sans-serif"
@@ -117,7 +117,9 @@ spacing:
   xl: "20px"
   2xl: "24px"
   page-x: "24px"
-  container: "1200px"
+  page-x-lg: "40px"
+  sidebar: "240px"
+  container: "72rem"
   site-container: "72rem"
 components:
   button-primary:
@@ -163,6 +165,30 @@ components:
   card:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.card}"
+  panel-head:
+    padding: "14px 20px"
+    typography: "{typography.title}"
+  nav-item:
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.control}"
+    height: "32px"
+    padding: "0 10px"
+  nav-item-active:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    height: "32px"
+  button-danger:
+    backgroundColor: "{colors.refused}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    height: "36px"
+  button-disabled:
+    backgroundColor: "{colors.subtle}"
+    textColor: "{colors.ink-3}"
+    rounded: "{rounded.control}"
+    height: "36px"
   segmented:
     backgroundColor: "{colors.subtle}"
     rounded: "{rounded.card}"
@@ -230,7 +256,7 @@ components:
 
 Connection Guard Cloud plays the modern SaaS dashboard straight, at the craft level of Vercel's dashboard: a neutral grayscale instrument with one emerald accent, where the first thing a hobby server admin sees is whether everything is working, then the numbers, then the reason behind each decision. Nothing is ornamental. Hierarchy comes from type weight, a little negative tracking on headings, and 1px hairlines, not from color or depth.
 
-The density is that of an operator tool: 14px body, 44px table rows, 16px gaps between cards, a 1200px container. Light and dark are equal citizens. The theme follows the system setting, a stored choice overrides it, and a bootstrap script in the document head applies the `.dark` class before first paint so there is no flash. Color carries only state: emerald for admitted or healthy, red for refused or broken, amber for would-refuse, observe mode and attention. Each state always arrives with an icon or a word, never as color alone.
+The density is that of an operator tool: 14px body, 44px table rows, 16px gaps between cards, 20px card insets, a 240px sidebar and one 72rem content column. Light and dark are equal citizens. The theme follows the system setting, a stored choice overrides it, and a bootstrap script in the document head applies the `.dark` class before first paint so there is no flash. Color carries only state: emerald for admitted or healthy, red for refused or broken, amber for would-refuse, observe mode and attention. Each state always arrives with an icon or a word, never as color alone.
 
 The earlier paper-and-ledger "Gate Register" world was rejected by the owner and is fully retired. Paper, stamps and ledger metaphors do not come back. The product is shown as a wordmark only; the shield logo is not used in the dashboard.
 
@@ -281,7 +307,7 @@ A neutral zinc-to-black grayscale with one emerald accent and two reserved state
 ### Hierarchy
 - **Headline** (600, 1.5rem, -0.025em): page titles such as "Overview", "Decisions", "Link a server", and the sign-in card title.
 - **Metric** (600, 1.75rem, line-height 1, -0.03em, tabular figures): the four KPI values.
-- **Title** (500, 0.875rem): card headers, section headings in the why sheet, row primaries.
+- **Title** (600, 0.875rem): card headers and section headings in the why sheet; row primaries use the same size at 500.
 - **Body** (400, 0.875rem, 1.5): all running text and table cells.
 - **Label** (500, 0.8125rem): KPI labels, table headers, tabs, segmented items; 400 weight for secondary metadata at the same size.
 - **Caption** (400, 0.75rem): deltas, quota lines, footnotes, chart and badge text.
@@ -295,9 +321,17 @@ A neutral zinc-to-black grayscale with one emerald accent and two reserved state
 
 ## Layout
 
-A single centered column, max 1200px, with 16px side padding on mobile and 24px from `sm`; main content starts 32px below the top bar and leaves 96px at the bottom. The top bar is 56px, sticky, with a breadcrumb row (wordmark / network / server switcher, separated by thin slashes) and an underline tab row below it.
+Pages inside a network sit next to a fixed 240px sidebar from `lg`; below `lg` the sidebar becomes a 56px sticky bar (menu button, wordmark, network name, avatar) that opens it as a drawer. Every page uses the same `.page` column: max 72rem, 16px side padding on mobile, 24px from `sm`, 40px from `lg`, starting 40px below the top on desktop. Narrow pages (forms, settings, team, alerts) stop at 48rem but keep the same left edge as wide ones; they are never centered on their own.
 
-The Overview stacks a status card, then a four-up KPI grid (two-up below `lg`), then a two-column body: content on the left and a 22rem right rail (Needs attention, Providers, Decisions by reason) from `lg`. Below `lg` the rail stacks, and Needs attention moves up under the KPIs. Gaps between cards are 16px; card insets are 16-20px horizontally and 12-16px vertically, with 32px for the sign-in cards. Tables scroll sideways inside their card and drop columns at `md` and `lg` rather than wrapping.
+The first-run pages (sign-in, linking a server, joining by invitation, the welcome before the first server) use their own split frame: the task on the left on `surface`, with the wordmark top left, the theme or account button top right and the legal links at the bottom; from `lg` the right half is a sticky `page`-ground aside with a left hairline that shows what the task leads to. The task column is 23rem for a sign-in and 30rem for a form, centered vertically. On phones the aside drops away and only what the task needs from it (the server being linked) moves into the column.
+
+The other pages outside a network (network list, account) are focused tasks too: a slim 56px top bar with the wordmark and the account button, and one 48rem column that the wordmark shares, so title and wordmark align.
+
+Every page starts with the same page header: title, one line of context in `ink-2` (68ch max), and the page's controls on the right (server scope, range). Content below is cards with 16px gaps.
+
+The Overview reads top to bottom: page header with a status line ("All systems normal" / "Needs attention" · reporting count · last report), the needs-attention card, a four-up KPI strip (two-up below `lg`), the full-width chart, then Recent refusals beside Servers (7:5 from `lg`), then Providers, Decisions by reason and Top countries (three-up from `xl`). On phones the chart and the bottom row sit behind one "Show chart, providers and countries" button.
+
+One server's settings use a 10rem section index on the left and a 48rem form column from `lg`; the save bar is fixed to the bottom and aligned to the same columns. Tables scroll sideways inside their card and drop columns at `sm` and `md` rather than wrapping; on phones a dropped column's key value (such as the mode badge) moves next to the row's name.
 
 Breakpoints are Tailwind defaults (`sm` 640px, `md` 768px, `lg` 1024px). The why sheet is a 28rem side panel inset 12px from the viewport edge at `lg` and up, and the table area makes room for it. Below `lg` it covers the screen and behaves as a modal dialog.
 
@@ -325,8 +359,9 @@ Quiet and exact.
 - **Primary:** emerald-700 (`emerald-deep`) with white text in light; emerald-500 (`emerald-dark`) with near-black `emerald-dark-ink` text in dark. Hover brightens it by 8%. One per view, for the committing action (linking a server).
 - **Secondary:** surface fill with a `line-strong` stroke; hover fills with `subtle`.
 - **Ghost:** no fill, `ink-2` text; hover fills with `subtle` and darkens the text. Used as 32px square icon buttons (sign out, close, theme on mobile).
-- **Discord:** blurple fill, white text and the Discord mark, 40px tall and full width on sign-in cards. This is the third-party brand exception.
-- **Disabled:** 50% opacity, not-allowed cursor. Transitions are 150ms ease-out on color, border and shadow.
+- **Discord:** blurple fill, white text and the Discord mark, 44px tall and full width on the sign-in pages; it says "Opening Discord…" once pressed. Where Discord sign-in is not configured it is the neutral disabled button. This is the third-party brand exception.
+- **Danger:** red fill (`refused`) with white text, for irreversible deletes only, behind a typed confirmation.
+- **Disabled:** primary and danger buttons turn `subtle` with a `line` stroke and `ink-3` text at full opacity, so an unavailable action never reads as a faded accent. Other buttons use 50% opacity. All disabled buttons get the not-allowed cursor. Transitions are 150ms ease-out on color, border and shadow.
 
 ### Verdict Badges
 - **Style:** 22px pill, 0.75rem at 500 weight, a 12px icon (stroke 2.5) followed by the word. Admitted: check icon on emerald wash. Refused: ban icon on red wash. Would refuse: eye icon on amber wash. Error: warning icon on subtle gray.
@@ -340,7 +375,8 @@ An 8px dot in the state color. Healthy dots pulse softly (a ping ring at 40% opa
 - **Background:** `surface` on `page`.
 - **Shadow Strategy:** none (see Elevation).
 - **Border:** 1px `line`.
-- **Internal Padding:** card headers are 16px by 12px with a bottom hairline; bodies are 16-20px. Callouts inside cards use a 30% state-color border on its wash.
+- **Internal Padding:** one header everywhere (the Panel): 20px by 14px, a 600-weight 0.875rem title, an optional 0.8125rem line of help in `ink-2`, actions right-aligned in `ink-3`, and a bottom hairline. Bodies, rows and table edge cells are inset 20px so every left edge in a card lines up. An optional footer is a 0.75rem `ink-3` line on `page` at 50%. Callouts inside cards use a 30% state-color border on its wash; a danger card has a 30% red border.
+- **KPI strip:** four metrics share one card, split by 1px `line` gaps (the stat grid), not four separate cards.
 
 ### Inputs / Fields
 - **Style:** 36px tall, 6px corners, surface fill, 1px `line-strong` stroke, `ink-3` placeholder, and a 16px leading icon in search.
@@ -351,7 +387,26 @@ An 8px dot in the state color. Healthy dots pulse softly (a ping ring at 40% opa
 Ranges (24h, 7d, 30d, 90d) and register filters. A subtle track with 2px padding and an 8px radius, holding 28px items with a 6px radius at 0.8125rem and 500 weight. The pressed item lifts onto `surface` with `ink` text. State is exposed through `aria-pressed`.
 
 ### Navigation
-A sticky top bar: translucent surface with backdrop blur and a bottom hairline. The breadcrumb reads wordmark, slash, network name, slash, server switcher (a borderless select that fills with `subtle` on hover). On the right sit the theme toggle (three icon pills from `sm`, a single cycling ghost button on mobile), the avatar and sign out. Page tabs are 0.8125rem at 500 weight in `ink-2`. The active tab turns `ink` with a 2px rounded `ink` underline sitting on the bar's hairline.
+A 240px sidebar on the `page` ground with a right hairline. From top: the wordmark, the network switcher (avatar square, network name, "N servers · role", opening a popover with the other networks and "All networks"), then three groups: unlabelled Monitor (Overview, Decisions, Insights, Players when offered), Protection (Servers with a count, Access rules) and Network (Team, Alerts, Activity, Data). Group labels are 0.75rem at 500 in `ink-3`. Items are 32px tall with a 16px icon in `ink-3`, 0.875rem text in `ink-2`; hover fills `subtle`. The current item sits on `surface` with a 1px `line` ring (dark: `subtle` with a `line-strong` ring) and `ink` text, exposed as `aria-current="page"`; only exact matches are current. The account button (avatar and name) sits at the bottom and opens Account and data, the three-way theme choice and Sign out.
+
+Below `lg` the same content opens as a drawer from the left over a dimmed page; Escape and navigation close it.
+
+### First-run Pages
+- **Title:** 600 at 1.75rem, -0.03em, with one line of context in `ink-2`; a step larger than dashboard page titles because each page has one job.
+- **Product preview** (sign-in and welcome aside): the decision log drawn with its real parts (mono IPs, verdict badges, reasons in red when refused) and one why sheet floating over it with the pop shadow, then a caption that labels it as example data. Documentation address ranges only.
+- **Flow:** the path from install to first decisions (Sign in with Discord, Link the server, Choose what to keep out, See every decision) as a numbered list on a 1px line: done steps are emerald with a check, the current one has an `ink` ring and 500 weight, later ones are `ink-3`.
+- **Link form:** the server card (platform, version, link code chip, three totals split by hairlines, a footer line) sits in the aside on wide screens and on top of the form on phones. Networks are radio cards; the selected one turns emerald and opens what it needs (the new network's name). The agreement summary is a hairline box on `page` above the consent checkbox. Under the primary button a status line names what is still missing ("Name the network to continue.", "Accept the agreement to continue."), so a disabled button is never a riddle. After linking the button keeps its colour and says Linked.
+- **Unusable link:** an icon tile, a title that names the problem, the reason, and the `/cg cloud link` command with a copy button; the aside shows the console line to look for.
+- **Invitation:** the invitation card (network initial tile, network name, who invited, the role as a neutral badge, what the role may do, and a footer line with how long it is open) above the terms checkbox, with the same action row and status line as the link form; the product preview is the aside. A member sees the card and "Open the network" instead. An unusable invitation gets the icon-tile page with no aside.
+
+### Players (Player Intelligence)
+- **Page:** the lookup field (40px, search icon, primary "Look up") under the page header; the header's secondary button opens "Sharing and API keys", one level down with a back link, where sharing, keys and sources live. Settings never sit under a report.
+- **Start state:** "Recent players" lists the last eight accounts the servers verified at login (name, or the UUID when the name is unknown; server and time; the login's verdict badge; a chevron). Phones shorten a UUID to its ends and move the time under it.
+- **Report summary:** one card: name at 1.25rem 600 with the UUID in mono and a copy button, "Updated …" and refresh on the right; the flags (Check/Notice badges) or a quiet "Nothing stands out" line; a four-up key-fact strip on hairlines (In force, Punished elsewhere, Same home address, First seen; two-up on phones), empty values in `ink-3`; the "not proof" footer with the link to the player's decisions.
+- **Report sections** in order of use: Punishments, Alt accounts, Account history, Where it plays, Gameplay. Each shows only rows that say something; what was checked and came back empty is one footer line ("Checked, nothing found: …") on `page`. A section with nothing says so in one sentence. Sources that did not answer are never listed as checked.
+
+### Needs Attention
+The one place for "what is left to do", including first-run setup. One line per note inside one card: a 16px icon (red circle-alert for action, amber info for a tip), the title at 500 weight, a chevron when there is more, the note's fix as a 28px secondary button when there is one ("Start setup", "Add key"; hidden for viewers), and a dismiss button. A line opens in place for the detail, a command, a settings link and, for a lost server, a confirmed remove. Three lines show; the rest sit behind "Show N more". The card header counts what needs the operator.
 
 ### Decision Table
 - **Rows:** 44px tall with a hairline between rows; headers are 0.8125rem at 500 weight in `ink-2`, with 16px outer cell padding.
@@ -383,6 +438,8 @@ Stacked columns per hour or day, up to 24px wide, with a 4px rounded top. Bottom
 - **Do** keep strokes at 1px, cards at 8px radius and controls at 6px.
 - **Do** design both themes, and apply the stored or system theme before first paint.
 - **Do** show the product as the "Connection Guard" wordmark in Geist Sans.
+- **Do** start every page with the page header and build cards from the one Panel header with 20px insets.
+- **Do** keep every page on the same left edge: the `.page` column, with narrow pages stopping at 48rem instead of centering.
 
 ### Don't:
 - **Don't** bring back paper, stamps, ledger rules or any other "Gate Register" device.
@@ -391,6 +448,11 @@ Stacked columns per hour or day, up to 24px wide, with a 4px rounded top. Bottom
 - **Don't** put shadows on cards, tables or buttons; only tooltips and the side sheet float.
 - **Don't** draw would-refuse as a flat amber fill in charts.
 - **Don't** set KPI or table numbers in mono.
+- **Don't** bring back the top tab row or the breadcrumb server switcher; navigation lives in the sidebar, and the server scope is a page control.
+- **Don't** show a disabled primary button as a pale accent.
+- **Don't** leave a disabled button without a line saying what enables it.
+- **Don't** fill a report with rows of zeros; collect what came back empty into one line.
+- **Don't** add a second to-do surface (checklists, setup bars) next to Needs attention; a new kind of open task becomes a note there.
 
 ## Marketing Site (apps/site)
 

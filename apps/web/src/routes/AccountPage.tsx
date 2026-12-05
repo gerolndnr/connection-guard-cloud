@@ -61,7 +61,7 @@ export function AccountPage() {
             : "Removes you from your networks and deletes your account."}>
             <div className="grid gap-2">
               <input className="input" placeholder="Type DELETE to confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-              <button type="button" className="btn bg-danger text-white hover:brightness-110" disabled={confirm !== "DELETE" || busy} onClick={del}>{busy ? "Deleting…" : "Delete my account"}</button>
+              <button type="button" className="btn btn-danger" disabled={confirm !== "DELETE" || busy} onClick={del}>{busy ? "Deleting…" : "Delete my account"}</button>
               {error && <p role="alert" className="text-[0.8125rem] text-danger-text">{error}</p>}
             </div>
           </Row>

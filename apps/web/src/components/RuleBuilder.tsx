@@ -110,9 +110,9 @@ export function RuleBuilder({ networkId, view, prefill, onAdded }: { networkId: 
   };
 
   return (
-    <form onSubmit={add} className="grid gap-4 border-t border-line px-6 py-5">
+    <form onSubmit={add} className="grid gap-4 px-5 py-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="label">Add a rule</span>
+        <span className="label">Common rules</span>
         <div className="flex flex-wrap gap-1.5" aria-label="Common rules">
           {PRESETS.map((p) => (
             <button key={p.label} type="button" className="btn btn-secondary h-7 rounded-full px-2.5 text-[0.8125rem] font-normal"
@@ -180,7 +180,7 @@ function TargetInput({ kind, value, onChange }: { kind: BuilderKind; value: stri
       return <Field label="Operator name" help="The company running a VPN or proxy, as /cg explain shows it. Not every detection service reports one."><input className="input" placeholder="Operator name" value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
     case "country":
       return (
-        <Field label="Country" help="Applies to the country check. For a whole country list, use Settings › Country rules.">
+        <Field label="Country" help="Applies to the country check. For a whole country list, use Servers › a server › Country rules.">
           <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
             <option value="">Choose a country</option>
             {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}

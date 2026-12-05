@@ -5,13 +5,13 @@ import { countryName } from "../format.ts";
 
 export function Section({ title, description, children, id, managed }: { title: string; description?: ReactNode; children: ReactNode; id?: string; managed?: boolean }) {
   return (
-    <section id={id} aria-labelledby={`${id ?? title}-h`} className="card scroll-mt-28">
-      <div className="border-b border-line px-6 py-5">
-        <h2 id={`${id ?? title}-h`} className="flex items-center gap-2 text-base font-semibold tracking-[-0.01em]">
+    <section id={id} aria-labelledby={`${id ?? title}-h`} className="card scroll-mt-20 overflow-hidden">
+      <div className="border-b border-line px-5 py-3.5">
+        <h2 id={`${id ?? title}-h`} className="flex items-center gap-2 text-sm font-semibold">
           {title}
           {managed && <span className="badge badge-neutral h-5 text-[0.6875rem] font-medium" title="Set in the dashboard; overrides config.yml">Dashboard</span>}
         </h2>
-        {description && <p className="mt-1 max-w-prose text-[0.8125rem] leading-relaxed text-fg-2">{description}</p>}
+        {description && <p className="mt-0.5 max-w-prose text-[0.8125rem] leading-relaxed text-fg-2">{description}</p>}
       </div>
       <div className="divide-y divide-line">{children}</div>
     </section>
@@ -21,7 +21,7 @@ export function Section({ title, description, children, id, managed }: { title: 
 /** One setting: label and help on the left, control on the right (stacked on phones). */
 export function Row({ label, help, children, managed, error }: { label: ReactNode; help?: ReactNode; children: ReactNode; managed?: boolean; error?: string | undefined }) {
   return (
-    <div className="grid gap-3 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-start sm:gap-8">
+    <div className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:items-start sm:gap-8">
       <div>
         <div className="flex flex-wrap items-center gap-2 font-medium">
           {label}

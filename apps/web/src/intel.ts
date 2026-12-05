@@ -13,6 +13,9 @@ export function useIntel(networkId: string | undefined) {
   });
 }
 
+/** Identities whose UUID the server verified; Player Intelligence only knows these (TRUSTED_IDENTITIES in @cg/protocol/intel). */
+export const VERIFIED_IDENTITIES: ReadonlySet<string> = new Set(["AUTHENTICATED", "PLATFORM_ONLINE", "VERIFIED_FORWARDING"]);
+
 /** Player Intelligence can be used on this network right now (offered and the agreement accepted). */
 export const intelReady = (s: { available: boolean; offered: boolean; agreement_accepted: boolean } | undefined) =>
   Boolean(s?.available && s.offered && s.agreement_accepted);

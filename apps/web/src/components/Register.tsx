@@ -6,7 +6,7 @@ import { track } from "../analytics.ts";
 import { RULE_DURATIONS, ago, clock, countryName, day, explain, ms, reasonLabel, serverName, supportsExpiry, verdict } from "../format.ts";
 import { VerdictBadge } from "./Badge.tsx";
 import { isLocalList, sourceLabel, sourceVerdict, unconfirmedListing } from "../sources.ts";
-import { intelReady, useIntel } from "../intel.ts";
+import { intelReady, useIntel, VERIFIED_IDENTITIES } from "../intel.ts";
 
 const trustText: Record<RegisterEvent["identity_trust"], string> = {
   UNTRUSTED: "Not verified",
@@ -17,8 +17,6 @@ const trustText: Record<RegisterEvent["identity_trust"], string> = {
   VERIFIED_FORWARDING: "Verified proxy forwarding",
 };
 
-/** Identities whose UUID was verified; Player Intelligence only knows these (TRUSTED_IDENTITIES in @cg/protocol/intel). */
-const verifiedIdentity = new Set<RegisterEvent["identity_trust"]>(["AUTHENTICATED", "PLATFORM_ONLINE", "VERIFIED_FORWARDING"]);
 
 const primarySource = (e: RegisterEvent) => e.sources.find((s) => s.country || s.isp) ?? e.sources[0];
 
@@ -166,7 +164,7 @@ export function WhySheet({ event, installs, onClose, networkId, canManage = fals
           {event.uuid && (
             <Row label="Player UUID">
               <span className="mono break-all text-[0.8125rem]">{event.uuid}</span>
-              {networkId && intelReady(intel.data) && verifiedIdentity.has(event.identity_trust) && (
+              {networkId && intelReady(intel.data) && VERIFIED_IDENTITIES.has(event.identity_trust) && (
                 <Link to="/n/$networkId/players" params={{ networkId }} search={{ uuid: event.uuid }} className="mt-0.5 block text-[0.8125rem] underline underline-offset-4">Player report</Link>
               )}
             </Row>
@@ -258,7 +256,7 @@ function Fixes({ event, networkId, playerName, installs }: { event: RegisterEven
       const res = await api.addRule(networkId, { effect: f.effect, scope: f.scope, target: f.target, note, expires_in_minutes: limited });
       const n = res.servers ?? servers;
       const span = limited ? ` ${RULE_DURATIONS.find((d) => d.minutes === limited)?.long ?? ""}` : "";
-      setDone((d) => ({ ...d, [f.key]: res.duplicate ? "Already a rule. Remove it under Network to change it."
+      setDone((d) => ({ ...d, [f.key]: res.duplicate ? "Already a rule. Remove it under Access rules to change it."
         : `Done${span}, on ${n} ${n === 1 ? "server" : "servers"}. Applies within a minute.${res.skipped ? ` Not sent to ${res.skipped} older ${res.skipped === 1 ? "server" : "servers"} that can't end it on time.` : ""}` }));
       track("decision_fix", { fix: f.key, verdict: v, minutes: limited });
     } catch (err) {
@@ -311,7 +309,7 @@ function Fixes({ event, networkId, playerName, installs }: { event: RegisterEven
         </li>}
       </ul>
       <p className="mt-2 text-[0.75rem] text-fg-3">
-        Rules you add here are listed under Network, where you can remove them.
+        Rules you add here are listed under Access rules, where you can remove them.
         {flagged && expiryServers === 0 && " Letting someone in for a limited time needs a newer Connection Guard on your servers."}
       </p>
     </section>

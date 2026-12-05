@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "./Shell.tsx";
 import { api } from "../api.ts";
@@ -12,29 +12,51 @@ function DiscordMark() {
   );
 }
 
+const legalLink = "underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg";
+
+/** Discord is the only way in. Local development servers add a name-only sign-in below it. */
 export function SignIn({ next }: { next: string }) {
   const config = useConfig();
   const qc = useQueryClient();
   const [name, setName] = useState("Dev Operator");
   const [busy, setBusy] = useState(false);
+  const [going, setGoing] = useState(false);
+  // Coming back from Discord with the browser's back button restores this page as it was left.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => { if (e.persisted) setGoing(false); };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+  const off = config.data?.discord_enabled === false;
   const href = `/api/auth/discord/start?next=${encodeURIComponent(next)}`;
   return (
-    <div className="space-y-4">
-      <a href={config.data?.discord_enabled === false ? undefined : href} onClick={() => track("sign_in_clicked", { method: "discord" })} aria-disabled={config.data?.discord_enabled === false}
-        className={`btn btn-discord h-10 w-full no-underline ${config.data?.discord_enabled === false ? "pointer-events-none opacity-50" : ""}`}>
-        <DiscordMark /> Sign in with Discord
-      </a>
-      <p className="text-center text-[0.8125rem] text-fg-3">
-        {config.data?.discord_enabled === false ? "Discord sign-in is not configured on this instance yet." : <>We only read your Discord name and avatar. No email, no servers, no messages. By signing in you agree to the <a href="https://connectionguard.net/terms" className="underline decoration-line-strong underline-offset-4 hover:text-fg">terms of service</a>. <a href="https://connectionguard.net/privacy" className="underline decoration-line-strong underline-offset-4 hover:text-fg">Privacy policy</a></>}
-      </p>
+    <div>
+      {off ? (
+        <span aria-disabled="true" className="btn h-11 w-full cursor-not-allowed border-line bg-subtle text-[0.9375rem] text-fg-3">
+          <DiscordMark /> Sign in with Discord
+        </span>
+      ) : (
+        <a href={href} onClick={() => { setGoing(true); track("sign_in_clicked", { method: "discord" }); }}
+          className="btn btn-discord h-11 w-full text-[0.9375rem] no-underline">
+          <DiscordMark /> {going ? "Opening Discord…" : "Sign in with Discord"}
+        </a>
+      )}
+      {off ? (
+        <p className="mt-3 text-[0.8125rem] text-fg-3">Discord sign-in is not configured on this instance yet.</p>
+      ) : (
+        <div className="mt-4 space-y-1.5 text-[0.8125rem] leading-relaxed text-fg-3">
+          <p>We only read your Discord name and avatar. No email, no servers, no messages.</p>
+          <p>By signing in you agree to the <a href="https://connectionguard.net/terms" className={legalLink}>terms of service</a>. <a href="https://connectionguard.net/privacy" className={legalLink}>Privacy policy</a></p>
+        </div>
+      )}
       {config.data?.dev_login && (
-        <form className="flex items-end gap-2 border-t border-line pt-4"
+        <form className="mt-6 border-t border-dashed border-line-strong pt-5"
           onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await api.devLogin(name); await qc.invalidateQueries(); } finally { setBusy(false); } }}>
-          <label className="grid flex-1 gap-1.5 text-[0.8125rem] text-fg-3">
-            <span>Local development only</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <button className="btn btn-secondary" disabled={busy}>Dev sign-in</button>
+          <label htmlFor="dev-name" className="text-[0.8125rem] font-medium text-fg-2">Local development only</label>
+          <div className="mt-2 flex gap-2">
+            <input id="dev-name" className="input flex-1" value={name} onChange={(e) => setName(e.target.value)} />
+            <button className="btn btn-secondary" disabled={busy}>{busy ? "Signing in…" : "Dev sign-in"}</button>
+          </div>
         </form>
       )}
     </div>

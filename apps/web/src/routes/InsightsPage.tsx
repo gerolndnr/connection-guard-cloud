@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { api } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
+import { PageHeader, Panel, ScopeSelect } from "../components/Page.tsx";
 import { ago, countryName, ms, num, pct } from "../format.ts";
 import { HISTORY_DAYS, useHistory } from "../history.ts";
 import { compareServices, networksBehindFlags, playersOnManyAddresses } from "../insights.ts";
@@ -13,15 +14,7 @@ import { sourceLabel } from "../sources.ts";
 import { track } from "../analytics.ts";
 
 function Card({ id, title, description, children }: { id: string; title: string; description: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="card overflow-hidden" aria-labelledby={id}>
-      <div className="border-b border-line px-5 py-4">
-        <h2 id={id} className="text-base font-semibold tracking-[-0.01em]">{title}</h2>
-        <p className="mt-1 max-w-prose text-[0.8125rem] leading-relaxed text-fg-2">{description}</p>
-      </div>
-      {children}
-    </section>
-  );
+  return <Panel id={id.replace(/-h$/, "")} title={title} description={description}>{children}</Panel>;
 }
 
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="px-5 py-8 text-center text-fg-2">{children}</p>;
@@ -43,15 +36,12 @@ export function InsightsPage() {
 
   return (
     <Shell networkId={networkId}>
-      <div className="mx-auto max-w-5xl space-y-6 pb-16">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.025em]">Insights</h1>
-          <p className="mt-1 text-fg-2">
-            Patterns in the last {HISTORY_DAYS} days of decisions{server ? " on this server" : " across your servers"}
-            {events ? ` · ${num(events.length)} ${events.length === 1 ? "login" : "logins"}` : ""}
-            {history.data?.truncated ? " (the most recent 1,000)" : ""}.
-          </p>
-        </div>
+      <PageHeader title="Insights" actions={<ScopeSelect installs={net.data?.installs ?? []} />} description={<>
+        Patterns in the last {HISTORY_DAYS} days of decisions{server ? " on this server" : " across your servers"}
+        {events ? ` · ${num(events.length)} ${events.length === 1 ? "login" : "logins"}` : ""}
+        {history.data?.truncated ? " (the most recent 1,000)" : ""}.
+      </>} />
+      <div className="space-y-6">
 
         {history.isPending ? <div className="space-y-4">{[0, 1, 2].map((k) => <div key={k} className="skeleton h-48" />)}</div>
           : history.error ? <p role="alert" className="text-danger-text">Decisions could not be loaded. Reload the page to try again.</p> : (
@@ -76,9 +66,9 @@ export function InsightsPage() {
                           <td className="hidden text-[0.8125rem] text-fg-2 md:table-cell">{countries(n.countries)}</td>
                           {manage && (
                             <td className="whitespace-nowrap text-right">
-                              <Link to="/n/$networkId/network" params={{ networkId }} search={{ rule: `ASN:${n.asn}`, effect: n.clean > n.flagged ? "EXEMPT" : "DENY" }} hash="rules"
+                              <Link to="/n/$networkId/rules" params={{ networkId }} search={{ rule: `ASN:${n.asn}`, effect: n.clean > n.flagged ? "EXEMPT" : "DENY" }} hash="add-rule"
                                 className="btn btn-ghost h-8 px-2.5 text-[0.8125rem] no-underline" onClick={() => track("insight_rule_opened", { insight: "network", effect: n.clean > n.flagged ? "EXEMPT" : "DENY" })}>
-                                {n.clean > n.flagged ? "Trust" : "Refuse"}<span className="hidden sm:inline"> network</span> <ArrowRight aria-hidden className="size-3.5" />
+                                {n.clean > n.flagged ? "Trust" : "Refuse"}<span className="-ml-2 hidden sm:inline">&nbsp;network</span><ArrowRight aria-hidden className="size-3.5" />
                               </Link>
                             </td>
                           )}

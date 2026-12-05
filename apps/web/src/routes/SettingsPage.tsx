@@ -5,6 +5,8 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleAlert, Plus, Circl
 import { SECRET_PATHS, supportsPath, type ConfigSnapshot } from "@cg/protocol";
 import { api, ApiError, type Install, type NetworkView, type ServerConfig } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
+import { PageHeader, Panel } from "../components/Page.tsx";
+import { updateState, urgent } from "../updates.ts";
 import { StatusDot } from "../components/Badge.tsx";
 import { Choice, CountryPicker, Row, Section, SecretField, Segmented, Switch, TagInput, type SecretEdit } from "../components/Form.tsx";
 import { ago, configErrorHint, num, platformName, serverName, versionAtLeast } from "../format.ts";
@@ -147,7 +149,7 @@ function SectionNav({ ids, active, marks, desktopOnly, mobileOnly }: { ids: Sect
   return (
     <>
       {!mobileOnly && <nav aria-label="Settings sections" className="hidden lg:block">
-        <ul className="sticky top-28 space-y-0.5 text-[0.8125rem]">
+        <ul className="sticky top-10 space-y-0.5 text-[0.8125rem]">
           {ids.map((id) => (
             <li key={id}>
               <a href={`#${id}`} onClick={(e) => { e.preventDefault(); jump(id); }} aria-current={active === id ? "location" : undefined}
@@ -158,7 +160,7 @@ function SectionNav({ ids, active, marks, desktopOnly, mobileOnly }: { ids: Sect
           ))}
         </ul>
       </nav>}
-      {!desktopOnly && <nav aria-label="Settings sections" className="-mx-4 mt-5 overflow-x-auto px-4 lg:hidden">
+      {!desktopOnly && <nav aria-label="Settings sections" className="-mx-4 overflow-x-auto px-4 lg:hidden">
         <ul className="flex gap-2 text-[0.8125rem]">
           {ids.map((id) => (
             <li key={id}>
@@ -181,7 +183,7 @@ function Advanced({ open: mustOpen, summary, children }: { open?: boolean; summa
   return (
     <div>
       <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}
-        className="flex w-full items-center gap-2 px-6 py-3 text-left text-[0.8125rem] transition-colors hover:bg-subtle">
+        className="flex w-full items-center gap-2 px-5 py-3 text-left text-[0.8125rem] transition-colors hover:bg-subtle">
         <ChevronRight aria-hidden className={`size-4 shrink-0 text-fg-3 transition-transform duration-150 ${shown ? "rotate-90" : ""}`} />
         <span className="font-medium text-fg-2">Advanced</span>
         {!shown && summary && <span className="min-w-0 truncate text-fg-3">{summary}</span>}
@@ -200,7 +202,7 @@ function ServiceRow({ index, name, badge, badgeTone, managed, error, move, contr
   const shown = (open || Boolean(error)) && Boolean(children);
   return (
     <li>
-      <div className="flex items-center gap-3 px-6 py-3">
+      <div className="flex items-center gap-3 px-5 py-3">
         {index !== undefined && <span className="num w-4 shrink-0 text-[0.8125rem] text-fg-3">{index}</span>}
         <button type="button" aria-expanded={children ? shown : undefined} disabled={!children} onClick={() => setOpen(!shown)}
           className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-default">
@@ -213,7 +215,7 @@ function ServiceRow({ index, name, badge, badgeTone, managed, error, move, contr
         {control}
       </div>
       {shown && (
-        <div className="space-y-3 px-6 pb-4 pl-[3.25rem] text-[0.8125rem] leading-relaxed">
+        <div className="space-y-3 px-5 pb-4 pl-[3.25rem] text-[0.8125rem] leading-relaxed">
           {badge && <p className={`sm:hidden ${badgeTone === "danger" ? "text-danger-text" : "text-fg-3"}`}>{badge}</p>}
           {children}
           {error && <p role="alert" className="text-danger-text">{error}</p>}
@@ -229,7 +231,7 @@ function MoreServices({ count, open: mustOpen, children }: { count: number; open
   const shown = open || Boolean(mustOpen);
   return (
     <div className="border-t border-line">
-      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className="flex w-full items-center gap-2 px-6 py-3 text-left text-[0.8125rem] text-fg-2 transition-colors hover:bg-subtle hover:text-fg">
+      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className="flex w-full items-center gap-2 px-5 py-3 text-left text-[0.8125rem] text-fg-2 transition-colors hover:bg-subtle hover:text-fg">
         {shown ? <ChevronDown aria-hidden className="size-4 text-fg-3" /> : <Plus aria-hidden className="size-4 text-fg-3" />}
         {shown ? "Switched-off services" : `${count} more ${count === 1 ? "service" : "services"}, switched off`}
       </button>
@@ -238,28 +240,53 @@ function MoreServices({ count, open: mustOpen, children }: { count: number; open
   );
 }
 
+const modeBadge = (i: Install) => i.status?.mode === "ENFORCE" ? <span className="badge badge-neutral">Enforce</span>
+  : i.status?.mode === "OBSERVE" ? <span className="badge badge-would">Observe</span> : null;
+
 function ServerPicker({ networkId, installs }: { networkId: string; installs: Install[] }) {
+  const release = useQuery({ queryKey: ["plugin-release"], queryFn: api.pluginRelease, staleTime: 60 * 60_000 });
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="text-2xl font-semibold tracking-[-0.025em]">Settings</h1>
-      <p className="mt-1 text-fg-2">{installs.length > 0
-        ? "Choose the server to configure. You can apply the result to all servers when saving."
-        : "No servers are linked to this network."}</p>
-      <ul className="card mt-6 divide-y divide-line overflow-hidden">
-        {installs.map((i) => (
-          <li key={i.id}>
-            <Link to="/n/$networkId/settings" params={{ networkId }} search={{ server: i.id }} className="flex items-center gap-3 px-5 py-4 no-underline transition-colors hover:bg-subtle">
-              <StatusDot tone={i.online ? "ok" : "danger"} />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{serverName(i)}</p>
-                <p className="truncate text-[0.8125rem] text-fg-3">{platformName[i.platform]} · {i.status?.mode === "ENFORCE" ? "Enforcing" : i.status?.mode === "OBSERVE" ? "Observing" : "No report yet"}</p>
-              </div>
-              <ChevronRight aria-hidden className="size-4 text-fg-3" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      <PageHeader title="Servers" description={installs.length > 0
+        ? "Every server runs its own Connection Guard. Open one to change how it checks players; when saving, you can apply the result to all of them."
+        : "No servers are linked to this network yet. Start a server with Connection Guard 0.5 or newer and open the link it prints."} />
+      {installs.length > 0 && (
+        <Panel>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th scope="col">Server</th><th scope="col" className="hidden sm:table-cell">Mode</th><th scope="col" className="hidden sm:table-cell">Version</th><th scope="col" className="hidden text-right md:table-cell">Last report</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
+              <tbody>
+                {installs.map((i) => {
+                  const update = updateState(i, release.data?.release ?? null);
+                  const open = <Link to="/n/$networkId/settings" params={{ networkId }} search={{ server: i.id }} className="absolute inset-0" aria-label={`Settings of ${serverName(i)}`} />;
+                  return (
+                    <tr key={i.id} className="relative cursor-pointer hover:bg-subtle/70">
+                      <td className="py-2.5">
+                        {open}
+                        <div className="flex items-center gap-3">
+                          <StatusDot tone={i.online ? "ok" : "danger"} />
+                          <div className="min-w-0">
+                            <p className="flex min-w-0 items-center gap-2"><span className="truncate font-medium">{serverName(i)}</span><span className="sm:hidden">{modeBadge(i)}</span></p>
+                            <p className="max-w-[13rem] truncate sm:max-w-[16rem] text-[0.75rem] text-fg-3" title={i.platform_version}>{platformName[i.platform]} · {i.platform_version}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden sm:table-cell">{modeBadge(i) ?? <span className="text-[0.8125rem] text-fg-3">No report yet</span>}</td>
+                      <td className="hidden whitespace-nowrap text-[0.8125rem] sm:table-cell">
+                        <span className="mono text-fg-2">v{i.plugin_version}</span>
+                        {update && <span className={`ml-2 ${update.withdrawn || urgent(update) ? "font-medium text-danger-text" : "text-fg-3"}`}>{update.withdrawn ? "withdrawn" : `→ ${update.version}`}</span>}
+                      </td>
+                      <td className="num hidden whitespace-nowrap text-right text-[0.8125rem] md:table-cell">{i.online ? <span className="text-fg-3">{ago(i.last_seen_at)}</span> : <span className="font-medium text-danger-text">Offline · {ago(i.last_seen_at)}</span>}</td>
+                      <td className="w-10 text-right"><ChevronRight aria-hidden className="ml-auto size-4 text-fg-3" /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+    </>
   );
 }
 
@@ -349,7 +376,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
 
   const name = serverName(install);
   const removeServer = canManage && cfg?.role !== "viewer" && (
-    <div className="px-6 py-4">
+    <div className="px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium">Remove this server</p>
@@ -362,7 +389,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             {confirmRemove ? "Cancel" : "Remove server"}
           </button>
           <div id="remove-server-confirm" hidden={!confirmRemove}>
-            <button type="button" className="btn bg-danger text-white hover:brightness-110" disabled={busy} onClick={() => remove.mutate()}>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => remove.mutate()}>
               {remove.isPending ? "Removing…" : "Confirm removal"}
             </button>
           </div>
@@ -374,10 +401,10 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
   if (cfgQ.isPending) return <div className="skeleton h-64" />;
   if (!cfg || cfgQ.error || !effective || !values) {
     return (
-      <div className="mx-auto max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-[-0.025em]">Settings</h1>
+      <div className="max-w-[48rem]">
+        <PageHeader title={name} back={serverCount > 1 ? { label: "Servers", to: "/n/$networkId/settings", params: { networkId } } : undefined} />
         {cfgQ.error ? <p role="alert" className="mt-4 text-danger-text">Settings could not be loaded. They retry automatically.</p> : (
-          <div className="card mt-6 px-6 py-8 text-center">
+          <div className="card mt-6 px-5 py-8 text-center">
             <p className="font-medium">Waiting for {name} to report its settings</p>
             <p className="mx-auto mt-1 max-w-md text-fg-2">This happens on its next sync. If it does not show up, the server runs a Connection Guard version without dashboard settings; update it to 0.5 or newer.</p>
           </div>
@@ -497,24 +524,19 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
     finally { setSaving(false); }
   };
 
-  return <SettingsLayout sectionIds={sectionIds} marks={marks}>
-    {/* the header, status and summary, then the sections */}
+  return <SettingsLayout sectionIds={sectionIds} marks={marks} header={
+    <PageHeader title={name}
+      back={serverCount > 1 ? { label: "Servers", to: "/n/$networkId/settings", params: { networkId } } : undefined}
+      description={<>{platformName[install.platform]} · <span className="mono text-[0.8125rem]">v{install.plugin_version}</span> · {observing ? "Observing" : "Enforcing"}</>} />
+  }>
+    {/* status and summary, then the sections */}
     <div className="pb-24">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.025em]">Settings</h1>
-          <p className="mt-1 text-fg-2">
-            {name} · {platformName[install.platform]}
-            {serverCount > 1 && <> · <button type="button" className="underline decoration-line-strong underline-offset-4 hover:text-fg" onClick={() => navigate({ to: "/n/$networkId/settings", params: { networkId }, search: {} })}>switch server</button></>}
-          </p>
-        </div>
-      </div>
       <SectionNavMobile sectionIds={sectionIds} marks={marks} />
-      <div className="mt-6"><ApplyStatus cfg={cfg} server={name} install={install} /></div>
+      <div className="mt-4 lg:mt-0"><ApplyStatus cfg={cfg} server={name} install={install} /></div>
       {!canEdit && <p className="mt-4 text-[0.8125rem] text-fg-2">You can view these settings. Owners and admins can change them.</p>}
 
       {/* At a glance: the settings as they stand in the form, each a shortcut to its section. */}
-      <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="stat-grid mt-4 grid-cols-2 sm:grid-cols-4">
         {([
           ["mode", "Mode", observing ? "Observe" : "Enforce"],
           ["vpn", "Detection", enabledProviders.length === 0 && !(hasIntel && v<boolean>(INTEL)) ? "Off"
@@ -525,7 +547,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             v<boolean>("behavior.vpn.send-webhook.enabled") ? "Discord" : "", v<boolean>("behavior.vpn.notify-staff") ? "staff" : "",
           ].filter(Boolean).join(", ")],
         ] as const).map(([id, label, value]) => (
-          <button key={id} type="button" onClick={() => jump(id)} className="rounded-lg bg-subtle px-3 py-2.5 text-left transition-colors hover:bg-line/60">
+          <button key={id} type="button" onClick={() => jump(id)} className="px-4 py-3 text-left transition-colors hover:bg-subtle">
             <span className="block text-[0.75rem] text-fg-3">{label}</span>
             <span className="mt-0.5 flex items-center gap-1.5 truncate font-medium">{value}{marks[id] && <span className={`size-1.5 shrink-0 rounded-full ${marks[id] === "error" ? "bg-danger" : "bg-warn"}`} />}</span>
           </button>
@@ -534,7 +556,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
 
       <fieldset disabled={!canEdit || busy} className="mt-6 min-w-0 space-y-6">
         <Section id="mode" title="Protection mode" managed={managed("operation.mode")} description={versionAtLeast(install.plugin_version, "0.6.0") ? "Enforce refuses flagged players; Observe only logs what would have happened." : "Start by observing. Switch to enforce when the decisions look right."}>
-          <div className="px-6 py-4">
+          <div className="px-5 py-4">
             <Choice name="Protection mode" value={v<string>("operation.mode") as "OBSERVE" | "ENFORCE"} onChange={(m) => set("operation.mode", m)} options={[
               { value: "OBSERVE", title: "Observe", body: "Check every player and log the result, but let everyone in." },
               { value: "ENFORCE", title: "Enforce", body: "Refuse players who use a VPN or come from a blocked country." },
@@ -588,7 +610,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             </MoreServices>
           )}
           {failover && !hasFailover && fullChain.length > 0 && (
-            <p className="px-6 py-3 text-[0.75rem] text-fg-3">This plugin version keeps the order in config.yml (provider.vpn-failover.order). Connection Guard Intel and the Tor list are always checked first, IP-API last.</p>
+            <p className="px-5 py-3 text-[0.75rem] text-fg-3">This plugin version keeps the order in config.yml (provider.vpn-failover.order). Connection Guard Intel and the Tor list are always checked first, IP-API last.</p>
           )}
           <Advanced open={inAny(vpnAdvanced)}
             summary={[failover ? "one after another" : "all at once", `no answer: ${policyWord("failure-policy.vpn")}`, `cache ${hours("provider.cache.expiration.vpn")} h`].join(" · ")}>
@@ -611,7 +633,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             )}
             {failover ? (
               v<number>("required-positive-flags") > 1 && (
-                <p className="px-6 py-3 text-[0.75rem] text-fg-3">
+                <p className="px-5 py-3 text-[0.75rem] text-fg-3">
                   One clear answer decides while services are asked one after another. Your stored vote count of {v<number>("required-positive-flags")} applies again if you switch to all at once.
                 </p>
               )
@@ -637,7 +659,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
         </Section>
 
         <Section id="countries" title="Country rules" managed={managed("behavior.geo.type") || managed("behavior.geo.list")} description="Block connections from some countries, or allow only a few.">
-          <div className="px-6 py-4">
+          <div className="px-5 py-4">
             <div role="group" aria-label="Country rule" className="segmented">
               {([["off", "Off"], ["block", "Block selected"], ["allow", "Allow only selected"]] as const).map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={geoMode === id} onClick={() => {
@@ -710,7 +732,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
               </Row>
             );
           })}
-          <p className="px-6 py-3 text-[0.75rem] text-fg-3">Console commands on a hit (for example bans) can only be set in config.yml, for safety.</p>
+          <p className="px-5 py-3 text-[0.75rem] text-fg-3">Console commands on a hit (for example bans) can only be set in config.yml, for safety.</p>
         </Section>
 
         <Section id="exemptions" title="Exemptions" description="Player names or IP addresses that are never checked. Useful for staff who travel or use a work VPN.">
@@ -725,14 +747,14 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
         {showAdvanced && (
           <section id="advanced" aria-label="Advanced" className="card scroll-mt-28 divide-y divide-line border-danger/30">
             {canReset && (
-              <div className="px-6 py-4">
+              <div className="px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium">Use config.yml only</p>
                     <p className="break-words text-[0.8125rem] text-fg-2">Removes every dashboard setting from {name}. The file on the server was never changed.</p>
                   </div>
                   {confirmReset
-                    ? <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => { setConfirmReset(false); setResetError(false); }}>Cancel</button><button type="button" className="btn bg-danger text-white hover:brightness-110" onClick={reset}>Remove dashboard settings</button></div>
+                    ? <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => { setConfirmReset(false); setResetError(false); }}>Cancel</button><button type="button" className="btn btn-danger" onClick={reset}>Remove dashboard settings</button></div>
                     : <button type="button" className="btn btn-secondary text-danger-text" onClick={() => setConfirmReset(true)}>Reset to config.yml</button>}
                 </div>
                 {resetError && <p role="alert" className="mt-2 text-[0.8125rem] text-danger-text">Could not reset the settings. Try again.</p>}
@@ -744,8 +766,8 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
       </fieldset>
 
       {canEdit && !dirty && lastSave && (
-        <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6 lg:max-w-5xl lg:pl-[13.5rem]">
+        <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md lg:left-60">
+          <div className="page"><div className="flex items-center gap-3 py-3 lg:ml-[12.5rem] lg:max-w-[48rem]">
             {saveRejected ? (
               <>
                 <CircleAlert aria-hidden className="size-5 shrink-0 text-danger" />
@@ -779,13 +801,13 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
               </>
             )}
             <button type="button" className="btn btn-ghost size-8 shrink-0 p-0" aria-label="Hide" title="Hide" onClick={() => setLastSave(null)}><X className="size-4" /></button>
-          </div>
+          </div></div>
         </div>
       )}
 
       {canEdit && dirty && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:max-w-5xl lg:pl-[13.5rem]">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/90 backdrop-blur-md lg:left-60">
+          <div className="page"><div className="flex flex-wrap items-center gap-3 py-3 lg:ml-[12.5rem] lg:max-w-[48rem]">
             {simRelevant && !hasErrors && <Impact result={simulation} loading={history.isFetching} />}
             <p className="min-w-0 flex-1 text-[0.8125rem]">
               {hasErrors ? <span className="text-danger-text">Fix the highlighted settings to save.</span>
@@ -802,7 +824,7 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             <button type="button" className="btn btn-primary" disabled={hasErrors || busy} onClick={save}>
               {saving ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Saving…</> : "Save and apply"}
             </button>
-          </div>
+          </div></div>
         </div>
       )}
     </div>
@@ -820,14 +842,17 @@ function CacheHours({ path, value, set }: { path: string; value: number | undefi
   );
 }
 
-/** Page frame: the section navigation beside the content on wide screens. */
-function SettingsLayout({ sectionIds, marks, children }: { sectionIds: SectionId[]; marks: Partial<Record<SectionId, "dirty" | "error">>; children: ReactNode }) {
+/** Page frame: the header across the page, then the section navigation beside the content on wide screens. */
+function SettingsLayout({ sectionIds, marks, header, children }: { sectionIds: SectionId[]; marks: Partial<Record<SectionId, "dirty" | "error">>; header: ReactNode; children: ReactNode }) {
   const active = useScrollSpy(sectionIds);
   return (
-    <div className="mx-auto max-w-3xl lg:grid lg:max-w-5xl lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
-      <SectionNav ids={sectionIds} active={active} marks={marks} desktopOnly />
-      <div className="min-w-0">{children}</div>
-    </div>
+    <>
+      {header}
+      <div className="lg:grid lg:grid-cols-[10rem_minmax(0,48rem)] lg:gap-10">
+        <SectionNav ids={sectionIds} active={active} marks={marks} desktopOnly />
+        <div className="min-w-0">{children}</div>
+      </div>
+    </>
   );
 }
 

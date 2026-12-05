@@ -125,6 +125,28 @@ describe("attention notes", () => {
     expect(later!.fingerprint).not.toBe(first!.fingerprint); // dropped out again: comes back
     expect(first!.installId).toBe("ins_aaaaaaaaaaaaaaaaaaaaaaaa");
   });
+
+  it("asks to set up a server on the shipped defaults, first and with a way to the assistant", () => {
+    const defaults = { "operation.mode": "OBSERVE", "provider.vpn.proxycheck.enabled": true, "provider.vpn.proxycheck.api-key": { set: false, hint: null } };
+    const fresh = install({ online: true, last_seen_at: 1000, status: { mode: "OBSERVE", config: defaults, providers: [] } });
+    const [first] = notes([fresh], 1000);
+    expect(first).toMatchObject({ id: "unconfigured:ins_aaaaaaaaaaaaaaaaaaaaaaaa", tone: "action", title: "Lobby is not set up yet",
+      fix: { page: "setup", installId: "ins_aaaaaaaaaaaaaaaaaaaaaaaa" } });
+    expect(first!.installId).toBeUndefined(); // not a lost server: no "remove it" offer
+    expect(notes([fresh], 1000).some((n) => n.id === "no-key")).toBe(false); // the assistant asks for the key itself
+  });
+
+  it("suggests a free key once a set-up server checks VPNs without one", () => {
+    const configured = { "operation.mode": "OBSERVE", "provider.vpn.proxycheck.enabled": true, "provider.vpn.proxycheck.api-key": { set: false, hint: null }, "behavior.geo.list": ["CN"] };
+    const a = install({ online: true, status: { mode: "OBSERVE", config: configured, providers: [] } });
+    const b = install({ id: "ins_bbbbbbbbbbbbbbbbbbbbbbbb", name: "Survival", online: true, status: { mode: "OBSERVE", config: configured, providers: [] } });
+    expect(notes([a], 1000).find((n) => n.id === "no-key")).toMatchObject({ tone: "pencil", title: "Add a free API key on Lobby", fix: { page: "settings", installId: "ins_aaaaaaaaaaaaaaaaaaaaaaaa", hash: "vpn" } });
+    const both = notes([a, b], 1000).find((n) => n.id === "no-key")!;
+    expect(both.title).toBe("Add a free API key on 2 servers");
+    expect(both.fix!.installId).toBeUndefined(); // the servers list, not one server
+    const keyed = install({ online: true, status: { mode: "OBSERVE", config: { ...configured, "provider.vpn.proxycheck.api-key": { set: true, hint: "abcd" } }, providers: [] } });
+    expect(notes([keyed], 1000).some((n) => n.id === "no-key")).toBe(false);
+  });
 });
 
 import { PROVIDERS, dailyCapacity, isValidKey } from "../providers.ts";

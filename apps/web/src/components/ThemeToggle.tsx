@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { track } from "../analytics.ts";
 
-type Theme = "system" | "light" | "dark";
+export type Theme = "system" | "light" | "dark";
 const KEY = "cg-theme";
 
 function read(): Theme {
@@ -14,8 +14,8 @@ function apply(theme: Theme) {
   document.documentElement.classList.toggle("dark", dark);
 }
 
-/** System / light / dark. The choice is a per-browser convenience; system is the default. */
-export function ThemeToggle() {
+/** The stored theme choice, applied to <html> and kept in step with the system while "system" is chosen. */
+export function useTheme(): [Theme, (t: Theme) => void] {
   // The first render must match the server-rendered HTML on the website (always "system"), or React aborts
   // hydration (#418). The stored choice is read right after mounting; the inline script in the page head has
   // already applied it to <html>, so nothing flashes.
@@ -32,6 +32,12 @@ export function ThemeToggle() {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [theme, loaded]);
+  return [theme, setTheme];
+}
+
+/** System / light / dark. The choice is a per-browser convenience; system is the default. */
+export function ThemeToggle() {
+  const [theme, setTheme] = useTheme();
   const options: { id: Theme; label: string; Icon: typeof Sun }[] = [
     { id: "system", label: "System theme", Icon: Monitor }, { id: "light", label: "Light theme", Icon: Sun }, { id: "dark", label: "Dark theme", Icon: Moon },
   ];

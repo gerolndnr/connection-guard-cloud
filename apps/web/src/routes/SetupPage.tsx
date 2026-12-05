@@ -88,9 +88,9 @@ export function SetupPage() {
   const { server } = useSearch({ from: "/n/$networkId/setup" });
   const net = useQuery({ queryKey: ["network", networkId], queryFn: () => api.network(networkId) });
   const install = net.data?.installs.find((i) => i.id === server) ?? (net.data?.installs.length === 1 ? net.data.installs[0] : undefined);
-  if (net.isPending) return <Shell networkId={networkId}><div className="skeleton mx-auto h-72 max-w-xl" /></Shell>;
-  if (!install) return <Shell networkId={networkId}><p className="text-fg-2">Choose a server under <Link to="/n/$networkId/settings" params={{ networkId }}>Settings</Link>.</p></Shell>;
-  return <Shell networkId={networkId}><div className="mx-auto max-w-xl pb-16"><Assistant networkId={networkId} install={install} /></div></Shell>;
+  if (net.isPending) return <Shell networkId={networkId}><div className="skeleton h-72 max-w-[40rem]" /></Shell>;
+  if (!install) return <Shell networkId={networkId}><p className="text-fg-2">Choose a server under <Link to="/n/$networkId/settings" params={{ networkId }}>Servers</Link>.</p></Shell>;
+  return <Shell networkId={networkId}><div className="max-w-[40rem]"><Assistant networkId={networkId} install={install} /></div></Shell>;
 }
 
 function Assistant({ networkId, install }: { networkId: string; install: Install }) {
@@ -215,7 +215,7 @@ function Assistant({ networkId, install }: { networkId: string; install: Install
       <div className="card px-6 py-8 text-center">
         <CircleCheck aria-hidden className="mx-auto size-8 text-accent" />
         <h1 className="mt-3 text-xl font-semibold tracking-[-0.02em]">{name} is already set up</h1>
-        <p className="mx-auto mt-2 max-w-md text-fg-2">It has its own settings from config.yml{cfg?.managed.length ? " or the dashboard" : ""}. Review them in Settings; the assistant would only change things you already chose.</p>
+        <p className="mx-auto mt-2 max-w-md text-fg-2">It has its own settings from config.yml{cfg?.managed.length ? " or the dashboard" : ""}. Review them under Servers; the assistant would only change things you already chose.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Link to="/n/$networkId/settings" params={{ networkId }} search={{ server: install.id }} className="btn btn-primary no-underline">Review settings</Link>
           <Link to="/n/$networkId" params={{ networkId }} className="btn btn-secondary no-underline">Go to overview</Link>
