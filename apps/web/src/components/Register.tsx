@@ -6,7 +6,7 @@ import { track } from "../analytics.ts";
 import { RULE_DURATIONS, ago, clock, countryName, day, explain, ms, reasonLabel, serverName, supportsExpiry, verdict } from "../format.ts";
 import { VerdictBadge } from "./Badge.tsx";
 import { isLocalList, sourceLabel, sourceVerdict, unconfirmedListing } from "../sources.ts";
-import { intelReady, useIntel } from "../intel.ts";
+import { intelReady, useIntel, VERIFIED_IDENTITIES } from "../intel.ts";
 
 const trustText: Record<RegisterEvent["identity_trust"], string> = {
   UNTRUSTED: "Not verified",
@@ -17,8 +17,6 @@ const trustText: Record<RegisterEvent["identity_trust"], string> = {
   VERIFIED_FORWARDING: "Verified proxy forwarding",
 };
 
-/** Identities whose UUID was verified; Player Intelligence only knows these (TRUSTED_IDENTITIES in @cg/protocol/intel). */
-const verifiedIdentity = new Set<RegisterEvent["identity_trust"]>(["AUTHENTICATED", "PLATFORM_ONLINE", "VERIFIED_FORWARDING"]);
 
 const primarySource = (e: RegisterEvent) => e.sources.find((s) => s.country || s.isp) ?? e.sources[0];
 
@@ -166,7 +164,7 @@ export function WhySheet({ event, installs, onClose, networkId, canManage = fals
           {event.uuid && (
             <Row label="Player UUID">
               <span className="mono break-all text-[0.8125rem]">{event.uuid}</span>
-              {networkId && intelReady(intel.data) && verifiedIdentity.has(event.identity_trust) && (
+              {networkId && intelReady(intel.data) && VERIFIED_IDENTITIES.has(event.identity_trust) && (
                 <Link to="/n/$networkId/players" params={{ networkId }} search={{ uuid: event.uuid }} className="mt-0.5 block text-[0.8125rem] underline underline-offset-4">Player report</Link>
               )}
             </Row>

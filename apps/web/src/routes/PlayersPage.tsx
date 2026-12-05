@@ -1,50 +1,47 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, LoaderCircle, RefreshCw, Search } from "lucide-react";
-import type { ContributionKind, PlayerFlag, SectionStatus, SourceRef } from "@cg/protocol/intel";
-import { api, ApiError, type IntelSettings, type PlayerReport } from "../api.ts";
+import { Check, ChevronRight, Copy, ExternalLink, LoaderCircle, RefreshCw, Search, Settings2 } from "lucide-react";
+import type { PlayerFlag, SectionStatus, SourceRef } from "@cg/protocol/intel";
+import { api, ApiError, type IntelSettings, type PlayerReport, type RegisterEvent } from "../api.ts";
 import { Shell, useConfig } from "../components/Shell.tsx";
-import { Narrow, PageHeader } from "../components/Page.tsx";
-import { Row, Section, Switch } from "../components/Form.tsx";
-import { ago, num } from "../format.ts";
-import { intelReady, parseUuid, useIntel } from "../intel.ts";
+import { Narrow, PageHeader, Panel } from "../components/Page.tsx";
+import { Section } from "../components/Form.tsx";
+import { VerdictBadge } from "../components/Badge.tsx";
+import { ago, num, serverName, verdict } from "../format.ts";
+import { intelReady, parseUuid, useIntel, VERIFIED_IDENTITIES } from "../intel.ts";
 import { usePlayerNames } from "../players.ts";
 import { track } from "../analytics.ts";
 
 const date = (t: number | null | undefined) => (t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
 const span = (a: number, b: number) => (date(a) === date(b) ? date(a) : `${date(a)} – ${date(b)}`);
 const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
-
-const kindText: Record<ContributionKind, string> = {
-  login_observation: "Logins: name, Mojang-signed skin, a keyed hash of home addresses",
-  punishment: "Bans, mutes, warnings and kicks from your ban plugin (category only, never the reason or staff)",
-  punishment_revoked: "Punishments lifted early",
-  anticheat: "Anti-cheat confirmations (daily totals per check category)",
-  bot: "Bots your anti-bot plugin confirmed",
-  chat_violation: "Chat moderation (category only, never the message)",
-  playtime: "Playtime from Plan Player Analytics",
-};
+/** "a", "a and b", "a, b and c" */
+const and = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
 export function PlayersPage() {
   const { networkId } = useParams({ from: "/n/$networkId/players" });
   const { uuid } = useSearch({ from: "/n/$networkId/players" });
   const intel = useIntel(networkId);
   const s = intel.data;
+  const ready = intelReady(s);
   return (
     <Shell networkId={networkId}>
       <Narrow className="space-y-6">
-        <PageHeader title="Players" description="What other networks and public sources know about an account: punishments, account history, gameplay, possible alts and where it plays. It helps staff decide whether to look closer. It never refuses anyone." />
+        <PageHeader title="Players"
+          description={<span className="block max-w-[30rem]">What other networks and public sources know about an account. It helps staff decide whether to look closer; it never refuses anyone.</span>}
+          actions={s?.available && s.offered ? (
+            <Link to="/n/$networkId/players/settings" params={{ networkId }} className="btn btn-secondary no-underline">
+              <Settings2 aria-hidden className="size-4" />Sharing and API keys
+            </Link>
+          ) : undefined} />
         {intel.isPending ? <div className="skeleton h-40" /> : !s ? (
           <p role="alert" className="text-danger-text">{intel.error instanceof ApiError && intel.error.status === 404 ? "This network does not exist or you are not a member." : "Could not load Player Intelligence. Try again."}</p>
         ) : (
           <>
             <Availability networkId={networkId} settings={s} />
-            {intelReady(s) && <Lookup networkId={networkId} current={uuid} />}
-            {intelReady(s) && uuid && <Report key={uuid} networkId={networkId} uuid={uuid} settings={s} />}
-            {s.available && s.offered && <Sharing networkId={networkId} settings={s} />}
-            {s.available && s.offered && s.can_manage && <Keys networkId={networkId} settings={s} />}
-            {s.available && s.offered && <Sources settings={s} />}
+            {ready && <Lookup networkId={networkId} />}
+            {ready && (uuid ? <Report key={uuid} networkId={networkId} uuid={uuid} settings={s} /> : <Recent networkId={networkId} />)}
           </>
         )}
       </Narrow>
@@ -112,18 +109,13 @@ function Availability({ networkId, settings: s }: { networkId: string; settings:
   );
 }
 
-// ---- lookup -------------------------------------------------------------------------
+// ---- lookup and recent players ----------------------------------------------------------
 
-function Lookup({ networkId, current }: { networkId: string; current: string | undefined }) {
+function Lookup({ networkId }: { networkId: string }) {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Who joined lately, from the decision log: one click instead of copying a UUID.
-  const recent = useQuery({ queryKey: ["recent-players", networkId], queryFn: () => api.events(networkId, { limit: 100 }), staleTime: 60_000 });
-  const seen = new Map<string, string | undefined>();
-  for (const e of recent.data?.events ?? []) if (e.uuid && !seen.has(e.uuid) && seen.size < 8) seen.set(e.uuid, e.name);
-  const names = usePlayerNames([...seen.keys()]);
   const open = (uuid: string) => navigate({ to: "/n/$networkId/players", params: { networkId }, search: { uuid } });
 
   async function submit(e: React.FormEvent) {
@@ -146,32 +138,72 @@ function Lookup({ networkId, current }: { networkId: string; current: string | u
   }
 
   return (
-    <section aria-label="Look up a player" className="card px-5 py-5">
+    <section aria-label="Look up a player">
       <form onSubmit={submit} className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Name or UUID</span>
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-3" />
-          <input className="ph-no-capture input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or UUID" autoComplete="off" spellCheck={false} />
+          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-3" />
+          <input className="ph-no-capture input h-10 pl-10" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or UUID" autoComplete="off" spellCheck={false} />
         </label>
-        <button type="submit" className="btn btn-primary shrink-0" disabled={busy || !q.trim()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : "Look up"}</button>
+        <button type="submit" className="btn btn-primary h-10 shrink-0 px-4" disabled={busy || !q.trim()}>{busy ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : "Look up"}</button>
       </form>
       {error && <p role="alert" className="mt-2 text-[0.8125rem] text-danger-text">{error}</p>}
-      {seen.size > 0 && (
-        <div className="mt-4">
-          <p className="label">Joined recently</p>
-          <ul className="ph-no-capture mt-2 flex flex-wrap gap-1.5">
-            {[...seen].map(([uuid, name]) => (
-              <li key={uuid}>
-                <button type="button" onClick={() => open(uuid)} aria-current={uuid === current ? "true" : undefined}
-                  className={`h-7 rounded-md border px-2.5 text-[0.8125rem] transition-colors ${uuid === current ? "border-fg bg-subtle text-fg" : "border-line text-fg-2 hover:border-line-strong hover:text-fg"}`}>
-                  {name ?? names.get(uuid) ?? `${uuid.slice(0, 8)}…`}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
+  );
+}
+
+/** A UUID in full where there is room, shortened to its ends on phones (the middle rarely tells two apart). */
+function Uuid({ value, className = "" }: { value: string; className?: string }) {
+  return (
+    <span className={`mono ${className}`}>
+      <span className="hidden sm:inline">{value}</span>
+      <span className="sm:hidden" title={value}>{value.slice(0, 8)}…{value.slice(-4)}</span>
+    </span>
+  );
+}
+
+/** Who joined lately with a verified account, from the decision log: one click instead of copying a UUID. */
+function Recent({ networkId }: { networkId: string }) {
+  const recent = useQuery({ queryKey: ["recent-players", networkId], queryFn: () => api.events(networkId, { limit: 100 }), staleTime: 60_000 });
+  const net = useQuery({ queryKey: ["network", networkId], queryFn: () => api.network(networkId) });
+  const rows = new Map<string, RegisterEvent>();
+  for (const e of recent.data?.events ?? []) if (e.uuid && VERIFIED_IDENTITIES.has(e.identity_trust) && !rows.has(e.uuid) && rows.size < 8) rows.set(e.uuid, e);
+  const names = usePlayerNames([...rows.keys()]);
+  return (
+    <Panel title="Recent players" description="The last accounts your servers verified at login. Open one to see its report.">
+      {recent.isPending ? (
+        <div className="space-y-3 px-5 py-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-9" />)}</div>
+      ) : recent.isError ? (
+        <p role="alert" className="px-5 py-5 text-[0.875rem] text-danger-text">Could not load the decision log. Look up a player by name or UUID above.</p>
+      ) : rows.size === 0 ? (
+        <p className="px-5 py-5 text-[0.875rem] text-fg-2">No verified logins yet. Accounts appear here once a server has verified them at login.</p>
+      ) : (
+        <ul className="ph-no-capture divide-y divide-line">
+          {[...rows.values()].map((e) => {
+            const name = e.name ?? names.get(e.uuid!) ?? null;
+            const install = net.data?.installs.find((i) => i.id === e.install_id);
+            return (
+              <li key={e.uuid}>
+                <Link to="/n/$networkId/players" params={{ networkId }} search={{ uuid: e.uuid! }}
+                  className="group flex items-center gap-3 px-5 py-3 text-fg no-underline transition-colors duration-150 hover:bg-subtle">
+                  <span className="min-w-0 flex-1">
+                    {name ? <span className="block truncate font-medium">{name}</span> : <Uuid value={e.uuid!} className="block text-[0.8125rem] font-medium" />}
+                    <span className="block truncate text-[0.75rem] text-fg-3">
+                      {name ? <Uuid value={e.uuid!} /> : <span className="hidden sm:inline">Name unknown</span>}
+                      {/* Phones have no room for the server and time column: the time moves here. */}
+                      <span className="sm:hidden">{name ? " · " : ""}{ago(e.at)}</span>
+                    </span>
+                  </span>
+                  <span className="hidden shrink-0 text-right text-[0.8125rem] text-fg-3 sm:block">{install ? `${serverName(install)} · ` : ""}{ago(e.at)}</span>
+                  <span className="w-24 shrink-0 text-right"><VerdictBadge verdict={verdict(e)} /></span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-3 transition-colors group-hover:text-fg" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
@@ -183,6 +215,17 @@ const errorText: Record<string, string> = {
   rate_limited: "Too many lookups at once. Try again in a minute.",
   bad_request: "That is not a valid Minecraft UUID.",
 };
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" aria-label={copied ? "Copied" : label} title={label}
+      className="btn btn-ghost size-7 shrink-0 p-0 text-fg-3 hover:text-fg"
+      onClick={async () => { try { await navigator.clipboard.writeText(value); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* no clipboard */ } }}>
+      {copied ? <Check aria-hidden className="size-3.5 text-accent-text" /> : <Copy aria-hidden className="size-3.5" />}
+    </button>
+  );
+}
 
 function Report({ networkId, uuid, settings }: { networkId: string; uuid: string; settings: IntelSettings }) {
   const report = useQuery({
@@ -199,43 +242,69 @@ function Report({ networkId, uuid, settings }: { networkId: string; uuid: string
   if (report.isPending) return <div className="skeleton h-72" />;
   if (!r) {
     const code = report.error instanceof ApiError ? report.error.code : "";
-    return <p role="alert" className="card px-5 py-5 text-danger-text">{errorText[code] ?? "Could not load the report. Try again."}</p>;
+    return (
+      <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <p className="text-[0.875rem] text-danger-text">{errorText[code] ?? "Could not load the report. Try again."}</p>
+        {code !== "bad_request" && code !== "agreement_required" && (
+          <button type="button" className="btn btn-secondary h-8" disabled={report.isFetching} onClick={() => report.refetch()}>Try again</button>
+        )}
+      </div>
+    );
   }
   const name = r.sections.account?.names?.[0]?.name ?? names.get(uuid) ?? null;
   const pending = report.data?.retry_in != null;
+  const p = r.sections.punishments, a = r.sections.alts, acc = r.sections.account, sv = r.sections.servers;
 
   return (
     <div className="space-y-6">
-      <section aria-label="Summary" className="card">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-5">
+      <section aria-label="Summary" className="card overflow-hidden">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4">
           <div className="ph-no-capture min-w-0">
-            <h2 className="text-lg font-semibold tracking-[-0.01em]">{name ?? "Unknown name"}</h2>
-            <p className="mono break-all text-[0.8125rem] text-fg-2">{uuid}</p>
+            <h2 className={`text-xl font-semibold tracking-[-0.02em] ${name ? "" : "text-fg-2"}`}>{name ?? "Unknown name"}</h2>
+            <p className="mt-0.5 flex items-center gap-1"><span className="mono min-w-0 break-all text-[0.8125rem] text-fg-2">{uuid}</span><CopyButton value={uuid} label="Copy UUID" /></p>
           </div>
-          <div className="flex items-center gap-2 text-[0.8125rem] text-fg-3">
+          <div className="flex items-center gap-1 text-[0.8125rem] text-fg-3">
             {pending ? <span className="flex items-center gap-1.5"><LoaderCircle aria-hidden className="size-3.5 animate-spin" /> Still asking sources</span> : <span>Updated {ago(r.generated_at)}</span>}
-            <button type="button" className="btn btn-ghost h-8 px-2" aria-label="Refresh" disabled={report.isFetching} onClick={() => report.refetch()}>
+            <button type="button" className="btn btn-ghost size-8 p-0" aria-label="Refresh" title="Refresh" disabled={report.isFetching} onClick={() => report.refetch()}>
               <RefreshCw aria-hidden className={`size-4 ${report.isFetching ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>
-        {r.flags.length > 0 ? (
-          <ul className="divide-y divide-line">
-            {r.flags.map((f) => <FlagRow key={f.code} flag={f} />)}
-          </ul>
-        ) : (
-          <p className="px-5 py-4 text-[0.875rem] text-fg-2">Nothing stands out. No source knows anything about this account that staff should check.</p>
-        )}
-        <p className="border-t border-line px-5 py-3 text-[0.75rem] leading-relaxed text-fg-3">
+        <div className="border-t border-line">
+          {r.flags.length > 0 ? (
+            <ul className="divide-y divide-line">{r.flags.map((f) => <FlagRow key={f.code} flag={f} />)}</ul>
+          ) : (
+            <p className="flex items-start gap-3 px-5 py-3.5 text-[0.875rem] text-fg-2">
+              <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-3" />
+              Nothing stands out. No source knows anything about this account that staff should check.
+            </p>
+          )}
+        </div>
+        <dl className="ph-no-capture grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-4">
+          {p && <KeyFact label="In force" value={inForce(p)} />}
+          {p && <KeyFact label="Punished elsewhere" value={p.networks > 0 ? plural(p.networks, "network") : null} />}
+          {a && <KeyFact label="Same home address" value={a.shared_address ? plural(a.shared_address.accounts, "account") : null} />}
+          {acc && <KeyFact label="First seen" value={acc.first_seen ? date(acc.first_seen) : null} empty="Not yet" />}
+        </dl>
+        <p className="border-t border-line bg-page/50 px-5 py-3 text-[0.75rem] leading-relaxed text-fg-3">
           Reports inform staff and are not proof; accounts change hands and sources make mistakes. Do not punish anyone on a report alone.{" "}
           <Link to="/n/$networkId/register" params={{ networkId }} search={{ q: uuid }} className="underline underline-offset-4 hover:text-fg">This player's decisions</Link>
         </p>
       </section>
-      {r.sections.punishments && <Punishments s={r.sections.punishments} sourceName={sourceName} />}
-      {r.sections.account && <Account s={r.sections.account} sourceName={sourceName} />}
+      {p && <Punishments s={p} sourceName={sourceName} />}
+      {a && <Alts s={a} sourceName={sourceName} />}
+      {acc && <Account s={acc} sourceName={sourceName} />}
+      {sv && <Servers s={sv} />}
       {r.sections.gameplay && <Gameplay s={r.sections.gameplay} />}
-      {r.sections.alts && <Alts s={r.sections.alts} sourceName={sourceName} />}
-      {r.sections.servers && <Servers s={r.sections.servers} />}
+    </div>
+  );
+}
+
+function KeyFact({ label, value, empty = "None" }: { label: string; value: string | null; empty?: string }) {
+  return (
+    <div className="bg-surface px-5 py-3">
+      <dt className="text-[0.75rem] text-fg-3">{label}</dt>
+      <dd className={`num mt-0.5 font-semibold tracking-[-0.01em] ${value ? "text-fg" : "font-normal text-fg-3"}`}>{value ?? empty}</dd>
     </div>
   );
 }
@@ -254,9 +323,19 @@ function FlagRow({ flag }: { flag: PlayerFlag }) {
 
 const statusText: Record<SectionStatus, string | null> = { ok: null, partial: "Some sources did not answer", pending: "Still asking sources", unavailable: "No source could answer" };
 
-/** A report section: title, where it came from and how complete it is, then facts. */
-function Part({ title, status, sources, children }: { title: string; status: SectionStatus; sources: SourceRef[]; children: ReactNode }) {
+type FactSpec = { label: string; help?: string; value: ReactNode };
+type Maybe<T> = T | false | null | undefined | 0 | "";
+
+/**
+ * A report section: title, where it came from and how complete it is, then only the facts that say something.
+ * What was checked and came back empty is one quiet line at the bottom instead of a row of zeros each.
+ */
+function Part({ title, status, sources, facts, nothing, empty }: {
+  title: string; status: SectionStatus; sources: SourceRef[]; facts: Maybe<FactSpec>[]; nothing: string; empty: Maybe<string>[];
+}) {
   const note = statusText[status];
+  const shown = facts.filter(Boolean) as FactSpec[];
+  const none = empty.filter(Boolean) as string[];
   return (
     <Section title={title} description={
       <>
@@ -266,12 +345,21 @@ function Part({ title, status, sources, children }: { title: string; status: Sec
         {note && <span className={status === "pending" ? "text-fg-3" : "text-warn-text"}> · {note}</span>}
       </>
     }>
-      <dl className="ph-no-capture divide-y divide-line">{children}</dl>
+      {shown.length > 0 ? (
+        <dl className="ph-no-capture divide-y divide-line">{shown.map((f) => <Fact key={f.label} label={f.label} help={f.help}>{f.value}</Fact>)}</dl>
+      ) : status === "pending" ? (
+        <p className="flex items-center gap-2 px-5 py-4 text-[0.875rem] text-fg-2"><LoaderCircle aria-hidden className="size-4 animate-spin text-fg-3" />Still asking sources…</p>
+      ) : (
+        <p className="px-5 py-4 text-[0.875rem] text-fg-2">{status === "unavailable" ? "No source could answer right now." : nothing}</p>
+      )}
+      {none.length > 0 && status !== "pending" && status !== "unavailable" && (
+        <p className="bg-page/50 px-5 py-2.5 text-[0.75rem] leading-relaxed text-fg-3">Checked, nothing found: {and(none)}.</p>
+      )}
     </Section>
   );
 }
 
-function Fact({ label, children, help }: { label: string; children: ReactNode; help?: string }) {
+function Fact({ label, children, help }: { label: string; children: ReactNode; help?: string | undefined }) {
   return (
     <div className="grid gap-1 px-5 py-3 text-[0.875rem] sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-6">
       <dt className="text-fg-2">{label}{help && <span className="mt-0.5 block text-[0.75rem] leading-relaxed text-fg-3">{help}</span>}</dt>
@@ -288,54 +376,101 @@ type S<K extends keyof PlayerReport["sections"]> = NonNullable<PlayerReport["sec
 const severityLevel = { none: "None", low: "Low", medium: "Medium", high: "High" } as const;
 const typeText = { ban: "Ban", mute: "Mute", warn: "Warning", kick: "Kick" } as const;
 
+const inForce = (s: S<"punishments">) => [s.in_force.bans && plural(s.in_force.bans, "ban"), s.in_force.mutes && plural(s.in_force.mutes, "mute")].filter(Boolean).join(", ") || null;
+
 function Punishments({ s, sourceName }: { s: S<"punishments">; sourceName: (id: string) => string }) {
-  const inForce = [s.in_force.bans && plural(s.in_force.bans, "ban"), s.in_force.mutes && plural(s.in_force.mutes, "mute")].filter(Boolean).join(", ");
-  const totals = [plural(s.totals.bans, "ban"), plural(s.totals.mutes, "mute"), plural(s.totals.warns, "warning"), plural(s.totals.kicks, "kick")].join(" · ");
+  const t = s.totals;
+  const total = t.bans + t.mutes + t.warns + t.kicks;
+  const kinds = ([[t.bans, "ban"], [t.mutes, "mute"], [t.warns, "warning"], [t.kicks, "kick"]] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w));
+  const { anticheat_networks: ac, chat_networks: chat } = s.detections;
   return (
-    <Part title="Punishments" status={s.status} sources={s.sources}>
-      <Fact label="In force">{inForce || "None"}</Fact>
-      <Fact label="Severity" help="From type, length, category and how many networks.">{severityLevel[s.severity]}</Fact>
-      <Fact label="All time">{totals}</Fact>
-      <Fact label="Last 30 days · 365 days">{num(s.last_30d)} · {num(s.last_365d)}</Fact>
-      <Fact label="Lifted early" help="Sources do not say why; not necessarily an appeal.">{num(s.revoked_early)}</Fact>
-      <Fact label="Other networks" help="Linked networks that punished this player, never yours. Their names are never shown.">{num(s.networks)}</Fact>
-      {s.categories.length > 0 && <Fact label="Reasons">{s.categories.map((c) => `${c.category} ${num(c.count)}`).join(" · ")}</Fact>}
-      <Fact label="Confirmed, last 90 days" help="By other networks' anti-cheat and chat moderation.">
-        Anti-cheat on {plural(s.detections.anticheat_networks, "network")} · chat on {plural(s.detections.chat_networks, "network")}
-      </Fact>
-      {s.entries && s.entries.length > 0 && (
-        <Fact label="Entries">
+    <Part title="Punishments" status={s.status} sources={s.sources} nothing="No punishments known."
+      facts={[
+        inForce(s) && { label: "In force", value: inForce(s) },
+        s.severity !== "none" && { label: "Severity", help: "From type, length, category and how many networks.", value: severityLevel[s.severity] },
+        total > 0 && { label: "All time", value: kinds.join(" · ") },
+        total > 0 && { label: "Last 30 days · 365 days", value: `${num(s.last_30d)} · ${num(s.last_365d)}` },
+        s.revoked_early > 0 && { label: "Lifted early", help: "Sources do not say why; not necessarily an appeal.", value: num(s.revoked_early) },
+        s.networks > 0 && { label: "Other networks", help: "Linked networks that punished this player, never yours. Their names are never shown.", value: num(s.networks) },
+        s.categories.length > 0 && { label: "Reasons", value: s.categories.map((c) => `${c.category} ${num(c.count)}`).join(" · ") },
+        (ac > 0 || chat > 0) && { label: "Confirmed, last 90 days", help: "By other networks' anti-cheat and chat moderation.",
+          value: [ac > 0 && `anti-cheat on ${plural(ac, "network")}`, chat > 0 && `chat moderation on ${plural(chat, "network")}`].filter(Boolean).join(" · ") },
+        s.entries && s.entries.length > 0 && { label: "Entries", value: (
           <List items={s.entries.map((e) => (
             <>
               <span className="font-medium">{typeText[e.type]}</span> for {e.category} · {e.origin === "crowd" ? "a linked network" : e.list_name ?? sourceName(e.source)} · {date(e.issued_at)}
               <span className="text-fg-2"> · {e.revoked_at ? `lifted ${date(e.revoked_at)}` : e.active ? (e.expires_at ? `until ${date(e.expires_at)}` : "permanent") : `ended ${date(e.expires_at)}`}</span>
             </>
           ))} />
-        </Fact>
-      )}
-    </Part>
+        ) },
+      ]}
+      empty={[
+        total > 0 && s.revoked_early === 0 && "punishments lifted early",
+        ac === 0 && "anti-cheat confirmations",
+        chat === 0 && "chat moderation confirmations",
+      ]} />
+  );
+}
+
+const listCategory = { alt: "alt", bot: "bot", pool: "account pool", evasion: "ban evasion" } as const;
+
+function Alts({ s, sourceName }: { s: S<"alts">; sourceName: (id: string) => string }) {
+  return (
+    <Part title="Alt accounts" status={s.status} sources={s.sources} nothing="No signs of alt accounts."
+      facts={[
+        s.listed.length > 0 && { label: "On public lists", value: <List items={s.listed.map((l) => `${sourceName(l.list)} (${listCategory[l.category]})`)} /> },
+        s.evasion_networks > 0 && { label: "Ban evasion confirmed", help: "By other networks.", value: plural(s.evasion_networks, "network") },
+        s.bot_networks > 0 && { label: "Bot confirmed", help: "By other networks' anti-bot plugins.", value: plural(s.bot_networks, "network") },
+        s.pool_suspected && { label: "Account pool suspected", help: "Many networks, name changes, a long break and punishments together.", value: "Yes" },
+        s.shared_address && { label: "Same home address", help: "Other accounts seen from it in 30 days. Counts only: which accounts is never shown. VPN, mobile and shared addresses never count.",
+          value: plural(s.shared_address.accounts, "other account") },
+      ]}
+      empty={[
+        s.listed.length === 0 && "public alt lists",
+        s.evasion_networks === 0 && "confirmed ban evasion",
+        s.bot_networks === 0 && "confirmed bots",
+        !s.pool_suspected && "signs of an account pool",
+        !s.shared_address && "other accounts from the same home address",
+      ]} />
   );
 }
 
 function Account({ s, sourceName }: { s: S<"account">; sourceName: (id: string) => string }) {
   return (
-    <Part title="Account history" status={s.status} sources={s.sources}>
-      <Fact label="First seen">{s.first_seen ? date(s.first_seen) : "Not seen yet"}</Fact>
-      <Fact label="Exists since at least" help="A lower bound: the earliest date any source saw it.">
-        {s.estimated_age.at_least_since ? <>{date(s.estimated_age.at_least_since)}{s.estimated_age.evidence.length > 0 && <span className="text-fg-2"> ({s.estimated_age.evidence.map((e) => sourceName(e.source)).join(", ")})</span>}</> : "Unknown"}
-      </Fact>
-      <Fact label="Name changes">{s.name_changes === null ? "Unknown" : num(s.name_changes)}</Fact>
-      <Fact label="Back after a break">{s.reactivated ? `${date(s.reactivated.at)}, after ${plural(s.reactivated.gap_days, "day")} unseen` : "No"}</Fact>
-      {s.names && s.names.length > 0 && <Fact label="Names"><List items={s.names.map((n) => <><span className="font-medium">{n.name}</span> <span className="text-fg-2">{span(n.first_seen, n.last_seen)}</span></>)} /></Fact>}
-      {s.skins && s.skins.length > 0 && (
-        <Fact label="Skins">
+    <Part title="Account history" status={s.status} sources={s.sources} nothing="No source has seen this account yet."
+      facts={[
+        s.first_seen && { label: "First seen", value: date(s.first_seen) },
+        s.estimated_age.at_least_since && { label: "Exists since at least", help: "A lower bound: the earliest date any source saw it.", value: (
+          <>{date(s.estimated_age.at_least_since)}{s.estimated_age.evidence.length > 0 && <span className="text-fg-2"> ({s.estimated_age.evidence.map((e) => sourceName(e.source)).join(", ")})</span>}</>
+        ) },
+        s.name_changes !== null && s.name_changes > 0 && { label: "Name changes", value: num(s.name_changes) },
+        s.reactivated && { label: "Back after a break", value: `${date(s.reactivated.at)}, after ${plural(s.reactivated.gap_days, "day")} unseen` },
+        s.names && s.names.length > 0 && { label: s.names.length === 1 ? "Name" : "Names", value: <List items={s.names.map((n) => <><span className="font-medium">{n.name}</span> <span className="text-fg-2">{span(n.first_seen, n.last_seen)}</span></>)} /> },
+        s.skins && s.skins.length > 0 && { label: "Skins", value: (
           <List items={s.skins.map((k) => (
             <><a href={`https://textures.minecraft.net/texture/${k.hash}`} target="_blank" rel="noopener noreferrer" className="mono underline underline-offset-4">{k.hash.slice(0, 12)}…</a> <span className="text-fg-2">{span(k.first_seen, k.last_seen)}</span></>
           ))} />
-        </Fact>
-      )}
-      {s.capes && s.capes.length > 0 && <Fact label="Capes"><List items={s.capes.map((k) => <>{k.name ?? <span className="mono">{k.hash.slice(0, 12)}…</span>} <span className="text-fg-2">{span(k.first_seen, k.last_seen)}</span></>)} /></Fact>}
-    </Part>
+        ) },
+        s.capes && s.capes.length > 0 && { label: "Capes", value: <List items={s.capes.map((k) => <>{k.name ?? <span className="mono">{k.hash.slice(0, 12)}…</span>} <span className="text-fg-2">{span(k.first_seen, k.last_seen)}</span></>)} /> },
+      ]}
+      empty={[
+        s.first_seen !== null && s.name_changes === 0 && "name changes",
+        s.first_seen !== null && !s.reactivated && "a return after a long break",
+      ]} />
+  );
+}
+
+function Servers({ s }: { s: S<"servers"> }) {
+  return (
+    <Part title="Where it plays" status={s.status} sources={s.sources} nothing="Not seen on a linked network or a public server yet."
+      facts={[
+        s.first_observed && { label: "First observed", value: date(s.first_observed) },
+        s.known_days > 0 && { label: "Days seen", value: `${num(s.known_days)} in all · ${num(s.active_days_30d)} in 30 days · ${num(s.active_days_365d)} in 365 days` },
+        s.networks > 0 && { label: "Linked networks", help: "Including yours. Counts only.", value: num(s.networks) },
+        s.public_servers > 0 && { label: "Public servers", help: "Servers whose public player list showed this account.", value: num(s.public_servers) },
+        s.public_samples && s.public_samples.length > 0 && { label: "Seen on", value: <List items={s.public_samples.map((p) => <><span className="mono">{p.server}</span> <span className="text-fg-2">{span(p.first_seen, p.last_seen)}</span></>)} /> },
+      ]}
+      empty={[s.known_days > 0 && s.public_servers === 0 && "public server player lists"]} />
   );
 }
 
@@ -345,177 +480,22 @@ const hours = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${num(Mat
 function Gameplay({ s }: { s: S<"gameplay"> }) {
   const h = s.hypixel;
   const w = s.wynncraft;
+  const answered = (id: string) => s.sources.some((src) => src.id === id);
   return (
-    <Part title="Gameplay" status={s.status} sources={s.sources}>
-      <Fact label="Hypixel">
-        {h ? (
+    <Part title="Gameplay" status={s.status} sources={s.sources} nothing="No gameplay data."
+      facts={[
+        h && { label: "Hypixel", value: (
           <List items={[
             <>First login {date(h.first_login)} · level {h.level === null ? "–" : h.level.toFixed(1)}{h.achievement_points !== null && ` · ${num(h.achievement_points)} achievement points`}</>,
             ...(h.bedwars ? [<>BedWars: {plural(h.bedwars.games, "game")} · FKDR {ratio(h.bedwars.fkdr)} · WLR {ratio(h.bedwars.wlr)}</>] : []),
             ...(h.skywars ? [<>SkyWars: {plural(h.skywars.games, "game")} · KDR {ratio(h.skywars.kdr)} · WLR {ratio(h.skywars.wlr)}</>] : []),
           ]} />
-        ) : "No data"}
-      </Fact>
-      <Fact label="Wynncraft">
-        {w ? <>First join {date(w.first_join)}{w.playtime_hours !== null && ` · ${num(Math.round(w.playtime_hours))} h played`}{w.total_level !== null && ` · total level ${num(w.total_level)}`}</> : "No data"}
-      </Fact>
-      <Fact label="On linked networks, 30 days" help="Playtime from Plan Player Analytics.">{s.crowd_playtime_30d === null ? "No data" : hours(s.crowd_playtime_30d)}</Fact>
-      {s.anomalies.length > 0 && <Fact label="Unusual"><List items={s.anomalies.map((a) => a.text)} /></Fact>}
-    </Part>
-  );
-}
-
-const listCategory = { alt: "alt", bot: "bot", pool: "account pool", evasion: "ban evasion" } as const;
-
-function Alts({ s, sourceName }: { s: S<"alts">; sourceName: (id: string) => string }) {
-  return (
-    <Part title="Alt accounts" status={s.status} sources={s.sources}>
-      <Fact label="On public lists">{s.listed.length ? <List items={s.listed.map((l) => `${sourceName(l.list)} (${listCategory[l.category]})`)} /> : "None"}</Fact>
-      <Fact label="Ban evasion confirmed" help="By other networks.">{plural(s.evasion_networks, "network")}</Fact>
-      <Fact label="Bot confirmed" help="By other networks' anti-bot plugins.">{plural(s.bot_networks, "network")}</Fact>
-      <Fact label="Account pool suspected" help="Many networks, name changes, a long break and punishments together.">{s.pool_suspected ? "Yes" : "No"}</Fact>
-      <Fact label="Same home address" help="Other accounts seen from it in 30 days. Counts only: which accounts is never shown. VPN, mobile and shared addresses never count.">
-        {s.shared_address ? plural(s.shared_address.accounts, "other account") : "None"}
-      </Fact>
-    </Part>
-  );
-}
-
-function Servers({ s }: { s: S<"servers"> }) {
-  return (
-    <Part title="Where it plays" status={s.status} sources={s.sources}>
-      <Fact label="First observed">{date(s.first_observed)}</Fact>
-      <Fact label="Days seen">{num(s.known_days)} in all · {num(s.active_days_30d)} in 30 days · {num(s.active_days_365d)} in 365 days</Fact>
-      <Fact label="Linked networks" help="Including yours. Counts only.">{num(s.networks)}</Fact>
-      <Fact label="Public servers" help="Servers whose public player list showed this account.">{num(s.public_servers)}</Fact>
-      {s.public_samples && s.public_samples.length > 0 && (
-        <Fact label="Seen on"><List items={s.public_samples.map((p) => <><span className="mono">{p.server}</span> <span className="text-fg-2">{span(p.first_seen, p.last_seen)}</span></>)} /></Fact>
-      )}
-    </Part>
-  );
-}
-
-// ---- sharing, keys, sources -----------------------------------------------------------------
-
-function Sharing({ networkId, settings: s }: { networkId: string; settings: IntelSettings }) {
-  const qc = useQueryClient();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function change(contribute: boolean) {
-    setSaving(true); setError(null);
-    qc.setQueryData<IntelSettings>(["intel", networkId], (old) => (old ? { ...old, contribute } : old));
-    try {
-      await api.setIntelContribute(networkId, contribute);
-      track("intel_contribute_changed", { contribute });
-    } catch {
-      setError("Could not save. Try again.");
-    } finally {
-      setSaving(false);
-      await qc.invalidateQueries({ queryKey: ["intel", networkId] });
-    }
-  }
-  return (
-    <Section title="Sharing with other networks" description="Reports are only as good as what linked networks share. Other networks see counts, never your network's name, your staff or reasons.">
-      <Row label="Share from this network" error={error ?? undefined} help={
-        <>On: what your linked servers report below counts for other networks. Off: nothing new is taken; what was shared runs out on its usual schedule. Unlinking a server removes the punishments it shared; deleting the network removes everything.
-          {!s.can_manage && " Owners and admins can change this."}</>
-      }>
-        <Switch checked={s.contribute} onChange={change} label="Share from this network" disabled={!s.can_manage || saving} />
-      </Row>
-      <Row label="Taken right now" help="Parts are switched on as they are ready; your servers follow without an update.">
-        <ul className="space-y-1 text-[0.8125rem]">
-          {s.accept_kinds.map((k) => <li key={k} className="flex gap-2"><Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-accent-text" />{kindText[k] ?? k}</li>)}
-        </ul>
-      </Row>
-    </Section>
-  );
-}
-
-function Keys({ networkId, settings: s }: { networkId: string; settings: IntelSettings }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  // The new key, shown until the page closes or the key is revoked.
-  const [created, setCreated] = useState<{ id: string; key: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const active = s.keys.filter((k) => !k.revoked);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["intel", networkId] });
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError(null); setCopied(false);
-    try {
-      const res = await api.createIntelKey(networkId, name.trim());
-      setCreated(res); setName("");
-      track("intel_key_created");
-      await refresh();
-    } catch (err) {
-      setError(err instanceof ApiError && err.code === "too_many_keys" ? "A network can have 10 active keys. Revoke one first." : "Could not create the key. Try again.");
-    } finally { setBusy(false); }
-  }
-  async function revoke(id: string) {
-    setError(null);
-    if (created?.id === id) setCreated(null);
-    try { await api.revokeIntelKey(networkId, id); }
-    catch (err) { if (!(err instanceof ApiError && err.status === 404)) setError("Could not revoke the key. Try again."); }
-    await refresh();
-  }
-
-  return (
-    <Section title="API keys" description={
-      <>Let your own tools, such as a Discord bot or a staff panel, fetch player reports from Intel Cloud. A key belongs to this network and sees what this page sees.{" "}
-        <a href="https://intel-cloud.connectionguard.net/openapi.json" target="_blank" rel="noopener" className="underline underline-offset-4">API reference</a></>
-    }>
-      {s.keys.length > 0 && (
-        <ul className="divide-y divide-line">
-          {s.keys.map((k) => (
-            <li key={k.id} className="flex items-center justify-between gap-4 px-5 py-3">
-              <div className="min-w-0">
-                <p className="flex items-baseline gap-2"><span className="truncate font-medium">{k.name}</span><span className="mono shrink-0 text-[0.75rem] text-fg-3">cgk_…{k.hint}</span></p>
-                <p className="text-[0.75rem] text-fg-3">Created {ago(k.created_at)}{k.created_by_name ? ` by ${k.created_by_name}` : ""}{k.revoked_at ? ` · revoked ${ago(k.revoked_at)}` : ""}</p>
-              </div>
-              {k.revoked ? <span className="badge badge-neutral">Revoked</span> : <button type="button" className="btn btn-ghost h-8 px-2 text-[0.8125rem]" onClick={() => revoke(k.id)}>Revoke</button>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="px-5 py-5">
-        <form onSubmit={create} className="flex gap-2">
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Key name</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={48} placeholder="What it is for, e.g. Discord bot" />
-          </label>
-          <button type="submit" className="btn btn-secondary shrink-0" disabled={busy || !name.trim() || active.length >= 10}>{busy ? "Creating…" : "Create key"}</button>
-        </form>
-        {created && (
-          <div className="mt-3 rounded-lg border border-accent/40 bg-accent-soft px-4 py-3">
-            <p className="text-[0.8125rem] font-medium">Copy the key now. It is shown only once; store it like a password.</p>
-            <div className="mt-2 flex gap-2">
-              <input readOnly className="input mono ph-no-capture text-[0.8125rem]" value={created.key} onFocus={(e) => e.currentTarget.select()} />
-              <button type="button" className="btn btn-secondary shrink-0" onClick={async () => { await navigator.clipboard.writeText(created.key); setCopied(true); }}>
-                {copied ? <><Check className="size-4" /> Copied</> : <><Copy className="size-4" /> Copy</>}
-              </button>
-            </div>
-          </div>
-        )}
-        {error && <p role="alert" className="mt-2 text-[0.8125rem] text-danger-text">{error}</p>}
-      </div>
-    </Section>
-  );
-}
-
-function Sources({ settings: s }: { settings: IntelSettings }) {
-  return (
-    <Section title="Sources" description="Where reports come from besides linked networks. Answers are cached, so a report is quick even when a source is slow.">
-      <ul className="divide-y divide-line">
-        {s.sources.map((src) => (
-          <li key={src.id} className="flex items-center justify-between gap-4 px-5 py-3 text-[0.875rem]">
-            <span>{src.name}</span>
-            <span className={`badge ${src.available ? "badge-admitted" : "badge-neutral"}`}>{src.available ? "Connected" : "Not connected yet"}</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
+        ) },
+        w && { label: "Wynncraft", value: <>First join {date(w.first_join)}{w.playtime_hours !== null && ` · ${num(Math.round(w.playtime_hours))} h played`}{w.total_level !== null && ` · total level ${num(w.total_level)}`}</> },
+        s.crowd_playtime_30d !== null && { label: "On linked networks, 30 days", help: "Playtime from Plan Player Analytics.", value: hours(s.crowd_playtime_30d) },
+        s.anomalies.length > 0 && { label: "Unusual", value: <List items={s.anomalies.map((a) => a.text)} /> },
+      ]}
+      // Only sources that answered can have found nothing; one without a key or still asked is not "checked".
+      empty={[!h && answered("hypixel") && "Hypixel", !w && answered("wynncraft") && "Wynncraft", s.crowd_playtime_30d === null && "playtime on linked networks"]} />
   );
 }

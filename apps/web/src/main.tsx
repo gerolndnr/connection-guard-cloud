@@ -18,6 +18,7 @@ import { ActivityPage, AlertsPage, DataPage, RulesPage, TeamPage } from "./route
 import { AccountPage } from "./routes/AccountPage.tsx";
 import { InvitePage } from "./routes/InvitePage.tsx";
 import { PlayersPage } from "./routes/PlayersPage.tsx";
+import { PlayerSettingsPage } from "./routes/PlayerSettingsPage.tsx";
 import { parseUuid } from "./intel.ts";
 import { useConfig, useMe } from "./components/Shell.tsx";
 import { identifyUser, setNetworkGroup, startAnalytics } from "./analytics.ts";
@@ -82,6 +83,7 @@ const playersSearch = (s: Record<string, unknown>): { server?: string; uuid?: st
   return { ...serverSearch(s), ...(uuid ? { uuid } : {}) };
 };
 const players = createRoute({ getParentRoute: () => root, path: "/n/$networkId/players", component: PlayersPage, validateSearch: playersSearch });
+const playerSettings = createRoute({ getParentRoute: () => root, path: "/n/$networkId/players/settings", component: PlayerSettingsPage, validateSearch: serverSearch });
 const insights = createRoute({ getParentRoute: () => root, path: "/n/$networkId/insights", component: InsightsPage, validateSearch: serverSearch });
 
 const settings = createRoute({ getParentRoute: () => root, path: "/n/$networkId/settings", component: SettingsPage, validateSearch: serverSearch });
@@ -107,7 +109,7 @@ const network = createRoute({
 const account = createRoute({ getParentRoute: () => root, path: "/account", component: AccountPage });
 const invite = createRoute({ getParentRoute: () => root, path: "/invite/$token", component: InvitePage });
 
-const router = createRouter({ routeTree: root.addChildren([home, link, overview, register, players, insights, settings, setup, rules, team, alerts, activity, data, network, account, invite]), defaultPreload: "intent" });
+const router = createRouter({ routeTree: root.addChildren([home, link, overview, register, players, playerSettings, insights, settings, setup, rules, team, alerts, activity, data, network, account, invite]), defaultPreload: "intent" });
 
 declare module "@tanstack/react-router" {
   interface Register { router: typeof router }

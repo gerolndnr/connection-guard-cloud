@@ -399,6 +399,12 @@ Below `lg` the same content opens as a drawer from the left over a dimmed page; 
 - **Unusable link:** an icon tile, a title that names the problem, the reason, and the `/cg cloud link` command with a copy button; the aside shows the console line to look for.
 - **Invitation:** the invitation card (network initial tile, network name, who invited, the role as a neutral badge, what the role may do, and a footer line with how long it is open) above the terms checkbox, with the same action row and status line as the link form; the product preview is the aside. A member sees the card and "Open the network" instead. An unusable invitation gets the icon-tile page with no aside.
 
+### Players (Player Intelligence)
+- **Page:** the lookup field (40px, search icon, primary "Look up") under the page header; the header's secondary button opens "Sharing and API keys", one level down with a back link, where sharing, keys and sources live. Settings never sit under a report.
+- **Start state:** "Recent players" lists the last eight accounts the servers verified at login (name, or the UUID when the name is unknown; server and time; the login's verdict badge; a chevron). Phones shorten a UUID to its ends and move the time under it.
+- **Report summary:** one card: name at 1.25rem 600 with the UUID in mono and a copy button, "Updated …" and refresh on the right; the flags (Check/Notice badges) or a quiet "Nothing stands out" line; a four-up key-fact strip on hairlines (In force, Punished elsewhere, Same home address, First seen; two-up on phones), empty values in `ink-3`; the "not proof" footer with the link to the player's decisions.
+- **Report sections** in order of use: Punishments, Alt accounts, Account history, Where it plays, Gameplay. Each shows only rows that say something; what was checked and came back empty is one footer line ("Checked, nothing found: …") on `page`. A section with nothing says so in one sentence. Sources that did not answer are never listed as checked.
+
 ### Needs Attention
 The one place for "what is left to do", including first-run setup. One line per note inside one card: a 16px icon (red circle-alert for action, amber info for a tip), the title at 500 weight, a chevron when there is more, the note's fix as a 28px secondary button when there is one ("Start setup", "Add key"; hidden for viewers), and a dismiss button. A line opens in place for the detail, a command, a settings link and, for a lost server, a confirmed remove. Three lines show; the rest sit behind "Show N more". The card header counts what needs the operator.
 
@@ -445,6 +451,7 @@ Stacked columns per hour or day, up to 24px wide, with a 4px rounded top. Bottom
 - **Don't** bring back the top tab row or the breadcrumb server switcher; navigation lives in the sidebar, and the server scope is a page control.
 - **Don't** show a disabled primary button as a pale accent.
 - **Don't** leave a disabled button without a line saying what enables it.
+- **Don't** fill a report with rows of zeros; collect what came back empty into one line.
 - **Don't** add a second to-do surface (checklists, setup bars) next to Needs attention; a new kind of open task becomes a note there.
 
 ## Marketing Site (apps/site)
