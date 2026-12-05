@@ -20,7 +20,7 @@ export function useConfig() {
   return useQuery({ queryKey: ["config"], queryFn: api.config, staleTime: Infinity, refetchInterval: false });
 }
 
-const LEGAL = [
+export const LEGAL = [
   { href: "https://connectionguard.net/impressum", label: "Impressum", lang: "de" },
   { href: "https://connectionguard.net/legal-notice", label: "Legal notice" },
   { href: "https://connectionguard.net/privacy", label: "Privacy" },

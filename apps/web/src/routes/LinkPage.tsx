@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Server } from "lucide-react";
-import { api, ApiError } from "../api.ts";
-import { Shell, useConfig, useMe } from "../components/Shell.tsx";
+import { Check, Link2Off, LoaderCircle, Server } from "lucide-react";
+import { api, ApiError, type LinkPreview } from "../api.ts";
+import { useConfig, useMe } from "../components/Shell.tsx";
 import { SignIn } from "../components/SignIn.tsx";
 import { Turnstile } from "../components/Turnstile.tsx";
+import { AuthLayout, AuthTitle } from "../components/AuthLayout.tsx";
+import { ConsoleLine, CopyCommand, Flow, LINK_FLOW } from "../components/Onboarding.tsx";
 import { ago, num, platformName } from "../format.ts";
 import { track } from "../analytics.ts";
 
@@ -17,15 +19,26 @@ const errorText: Record<string, string> = {
   forbidden: "You need to be an owner or admin of that network to add servers to it.",
 };
 
-function Choice({ checked, onChange, title, sub }: { checked: boolean; onChange: () => void; title: React.ReactNode; sub?: string }) {
+const AGREEMENT = [
+  "After linking, the plugin sends check results, IP addresses and verified UUIDs where available. From 0.6.2 it can also send the reported player name, which is stored only under the updated agreement.",
+  "Decisions are deleted after 30 days. Hourly totals stay for about 13 months. The decisions database is in the EU.",
+  "You are the controller for your players' data; Connection Guard processes it only to show you this dashboard.",
+  "Unlinking a server deletes its decisions at once.",
+];
+
+/** A network to add the server to. The selected one opens for what it needs, such as a name. */
+function Choice({ checked, onChange, title, sub, children }: { checked: boolean; onChange: () => void; title: React.ReactNode; sub?: string; children?: React.ReactNode }) {
   return (
-    <label className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${checked ? "border-accent bg-accent-soft/60" : "border-line hover:border-line-strong"}`}>
-      <input type="radio" name="network" checked={checked} onChange={onChange} className="size-4 accent-[var(--accent)]" />
-      <span className="min-w-0">
-        <span className="block font-medium">{title}</span>
-        {sub && <span className="block text-[0.8125rem] text-fg-3">{sub}</span>}
-      </span>
-    </label>
+    <div className={`rounded-lg border transition-colors duration-150 ${checked ? "border-accent bg-accent-soft/50" : "border-line hover:border-line-strong"}`}>
+      <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
+        <input type="radio" name="network" checked={checked} onChange={onChange} className="size-4 shrink-0 accent-[var(--accent)]" />
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{title}</span>
+          {sub && <span className="block text-[0.8125rem] text-fg-3">{sub}</span>}
+        </span>
+      </label>
+      {checked && children && <div className="px-4 pb-4 pl-11">{children}</div>}
+    </div>
   );
 }
 
@@ -33,8 +46,67 @@ function Privacy() {
   return (
     <p className="text-[0.8125rem] leading-relaxed text-fg-3">
       Nothing changes on your server: players are checked exactly as configured, and logins never wait for this dashboard.
-      To stop sending anything, set <code className="rounded bg-subtle px-1">cloud.enabled: false</code> or run <code className="rounded bg-subtle px-1">/cg cloud disable</code>.
+      To stop sending anything, set <code className="mono rounded bg-subtle px-1 text-fg-2">cloud.enabled: false</code> or run <code className="mono rounded bg-subtle px-1 text-fg-2">/cg cloud disable</code>.
     </p>
+  );
+}
+
+/** The server that asked to be linked, as the plugin described it, with what it counted before anything was shared. */
+function ServerCard({ preview }: { preview: LinkPreview }) {
+  const { install, since_install: since } = preview;
+  return (
+    <section aria-label="Server to link" className="card overflow-hidden">
+      <div className="flex items-start gap-3 px-5 py-4">
+        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-subtle"><Server className="size-5 text-fg-2" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{platformName[install.platform]}</p>
+          <p className="truncate text-[0.8125rem] text-fg-2" title={install.platform_version}>{install.platform_version}</p>
+        </div>
+        <span className="mono shrink-0 rounded-md border border-line bg-page px-2 py-0.5 text-[0.75rem] text-fg-2" title="Link code">{preview.code}</span>
+      </div>
+      <dl className="grid grid-cols-3 divide-x divide-line border-t border-line">
+        {([["Checked", since.checks], ["VPN found", since.vpn_positive], ["Refused", since.denied]] as const).map(([label, value]) => (
+          <div key={label} className="px-5 py-3">
+            <dt className="text-[0.75rem] text-fg-3">{label}</dt>
+            <dd className="num mt-0.5 text-lg font-semibold tracking-[-0.01em]">{num(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="border-t border-line bg-page/60 px-5 py-2.5 text-[0.75rem] text-fg-3">
+        Connection Guard <span className="mono">v{install.plugin_version}</span> · installed {ago(install.created_at)} · totals since installation
+      </p>
+    </section>
+  );
+}
+
+/** Beside the task on wide screens: the server (once known), where this step sits, and what linking leaves alone. */
+function LinkAside({ preview, step }: { preview?: LinkPreview | undefined; step: number }) {
+  return (
+    <div className="space-y-10">
+      {preview && <ServerCard preview={preview} />}
+      <section aria-labelledby="flow-h">
+        <h2 id="flow-h" className="mb-4 text-sm font-semibold">From install to first decisions</h2>
+        <Flow steps={LINK_FLOW} current={step} />
+      </section>
+      <div className="border-t border-line pt-6"><Privacy /></div>
+    </div>
+  );
+}
+
+/** A link that cannot be used: say why, and how to get a fresh one. */
+function BadLink({ code, error, signedIn }: { code: string; error: unknown; signedIn: boolean }) {
+  const kind = error instanceof ApiError ? error.code : null;
+  const title = kind === "unknown_code" ? "This link is no longer valid" : kind === "invalid_code" ? "That is not a link code" : "This link could not be read";
+  const body = kind === "unknown_code" ? "Links last 24 hours and work once. Run this on your server for a fresh one:"
+    : kind === "invalid_code" ? `“${code}” does not look like a link code. Codes look like 7KQM-4P2X. Run this on your server to print yours:`
+    : "Check your connection and reload. If it keeps failing, print a fresh link on your server:";
+  return (
+    <AuthLayout aside={<ConsoleLine caption="Your server prints the new link like this. Open it in this browser." />}>
+      <span aria-hidden className="grid size-10 place-items-center rounded-lg border border-line bg-subtle"><Link2Off className="size-5 text-fg-2" /></span>
+      <div role="alert" className="mt-5"><AuthTitle description={body}>{title}</AuthTitle></div>
+      <div className="mt-5"><CopyCommand command="/cg cloud link" /></div>
+      {signedIn && <Link to="/" className="btn btn-secondary mt-8 no-underline">Go to the dashboard</Link>}
+    </AuthLayout>
   );
 }
 
@@ -66,25 +138,25 @@ export function LinkPage() {
   const onlyNetwork = networks.length === 1 ? networks[0]!.id : null;
   useEffect(() => { if (onlyNetwork) setTarget((t) => (t === "new" ? onlyNetwork : t)); }, [onlyNetwork]);
 
-  if (me.isPending) return <Shell><div className="skeleton mx-auto h-72 max-w-xl" /></Shell>;
+  if (me.isPending) return <div className="min-h-dvh bg-surface" data-shell />;
   if (!me.data) {
     return (
-      <Shell>
-        <div className="mx-auto max-w-md pt-6">
-          <section className="card p-8">
-            <h1 className="text-2xl font-semibold tracking-[-0.025em]">Link a server</h1>
-            <p className="mt-2 text-fg-2">Sign in first. You come straight back to link <span className="mono text-fg">{code}</span>.</p>
-            <div className="mt-8"><SignIn next={`/link/${code}${src ? `?src=${src}` : ""}`} /></div>
-          </section>
-          <div className="mt-4 px-2"><Privacy /></div>
-        </div>
-      </Shell>
+      <AuthLayout aside={<LinkAside step={0} />}>
+        <AuthTitle description={<>Sign in first. You come straight back to link <span className="mono text-fg">{code}</span>.</>}>Link your server</AuthTitle>
+        <div className="mt-8"><SignIn next={`/link/${code}${src ? `?src=${src}` : ""}`} /></div>
+        <div className="mt-10 border-t border-line pt-6 lg:hidden"><Privacy /></div>
+      </AuthLayout>
     );
   }
+  if (preview.error) return <BadLink code={code} error={preview.error} signedIn />;
 
   const dpaVersion = config.data?.dpa_version;
   const accepted = acceptance?.version === dpaVersion && acceptance?.target === target;
-  const ready = Boolean(dpaVersion) && accepted && (Boolean(token) || !turnstileOn) && (target !== "new" || networkName.trim().length > 0) && !busy;
+  const named = target !== "new" || networkName.trim().length > 0;
+  const ready = Boolean(dpaVersion) && accepted && (Boolean(token) || !turnstileOn) && named && !busy;
+  // Says what is still missing, so a disabled button is never a riddle.
+  const missing = !named ? "Name the network to continue." : !dpaVersion ? "Loading the agreement…" : !accepted ? "Accept the agreement to continue."
+    : turnstileOn && !token ? "Waiting for the browser check…" : null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ready || !dpaVersion) return;
@@ -107,85 +179,64 @@ export function LinkPage() {
     }
   };
 
-  const install = preview.data?.install;
   return (
-    <Shell>
-      <div className="mx-auto max-w-xl">
-        <h1 className="text-2xl font-semibold tracking-[-0.025em]">Link a server</h1>
-        <p className="mt-1 text-fg-2">Add this server to a network to see its decisions.</p>
-        {preview.isPending && <div className="skeleton mt-6 h-24" />}
-        {preview.error && (
-          <p role="alert" className="mt-6 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-danger-text">{preview.error instanceof ApiError ? errorText[preview.error.code] ?? "This link could not be read." : "This link could not be read."}</p>
-        )}
-        {install && preview.data && (
-          <form onSubmit={submit} className="mt-6 space-y-6">
-            <section className="card flex gap-4 p-5">
-              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-subtle"><Server className="size-5 text-fg-2" /></span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <p className="font-medium">{platformName[install.platform]} <span className="font-normal text-fg-2">· {install.platform_version}</span></p>
-                  <p className="text-[0.8125rem] text-fg-3">installed {ago(install.created_at)}</p>
-                </div>
-                <p className="mono mt-0.5 text-[0.75rem] text-fg-3">Connection Guard v{install.plugin_version}</p>
-                <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-4">
-                  {([["Checked", preview.data.since_install.checks], ["VPN found", preview.data.since_install.vpn_positive], ["Refused", preview.data.since_install.denied]] as const).map(([l, v]) => (
-                    <div key={l}><dt className="text-[0.75rem] text-fg-3">{l}</dt><dd className="num text-lg font-semibold">{num(v)}</dd></div>
-                  ))}
-                </dl>
-              </div>
-            </section>
+    <AuthLayout width="md" aside={<LinkAside preview={preview.data} step={1} />}>
+      <AuthTitle description="Add this server to a network to see its decisions.">Link your server</AuthTitle>
+      {preview.isPending && <div className="skeleton mt-8 h-40" />}
+      {preview.data && (
+        <form onSubmit={submit} className="mt-8 space-y-8">
+          <div className="lg:hidden"><ServerCard preview={preview.data} /></div>
 
-            <fieldset className="space-y-2">
-              <legend className="mb-2 text-sm font-medium">Network</legend>
+          <fieldset>
+            <legend className="text-sm font-semibold">Network</legend>
+            <div className="mt-3 space-y-2">
               {networks.map((n) => (
                 <Choice key={n.id} checked={target === n.id} onChange={() => setTarget(n.id)} title={n.name} sub={`${n.servers} ${n.servers === 1 ? "server" : "servers"}`} />
               ))}
-              <Choice checked={target === "new"} onChange={() => setTarget("new")} title="Create a new network" />
-              {target === "new" && (
-                <input className="input mt-2" placeholder="Network name, e.g. Blockhaven" maxLength={64} value={networkName} onChange={(e) => setNetworkName(e.target.value)} aria-label="Network name" autoFocus />
-              )}
-            </fieldset>
-
-            <label className="block">
-              <span className="text-sm font-medium">Server name <span className="font-normal text-fg-3">(optional)</span></span>
-              <input className="input mt-2" placeholder="e.g. Lobby, Survival, Proxy" maxLength={64} value={serverName} onChange={(e) => setServerName(e.target.value)} />
-            </label>
-
-            <fieldset className="card p-5">
-              <legend className="sr-only">Data processing</legend>
-              <p className="text-sm font-medium">Data processing</p>
-              <ul className="mt-3 space-y-2 text-[0.8125rem] text-fg-2">
-                {["After linking, the plugin sends check results, IP addresses and verified UUIDs where available. From 0.6.2 it can also send the reported player name, which is stored only under the updated agreement.",
-                  "Decisions are deleted after 30 days. Hourly totals stay for about 13 months. The decisions database is in the EU.",
-                  "You are the controller for your players' data; Connection Guard processes it only to show you this dashboard.",
-                  "Unlinking a server deletes its decisions at once."].map((t) => (
-                  <li key={t} className="flex gap-2"><Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-fg-3" />{t}</li>
-                ))}
-              </ul>
-              <label className="mt-4 flex cursor-pointer items-start gap-3 border-t border-line pt-4">
-                <input type="checkbox" checked={accepted} disabled={!dpaVersion}
-                  onChange={(e) => setAcceptance(e.target.checked && dpaVersion ? { version: dpaVersion, target } : null)}
-                  className="mt-0.5 size-4 accent-[var(--accent)]" />
-                <span>
-                  I am authorised to accept the <a href="https://connectionguard.net/terms" target="_blank" rel="noopener" className="underline underline-offset-4">terms of service</a> and
-                  the <a href="https://connectionguard.net/dpa" target="_blank" rel="noopener" className="underline underline-offset-4">data processing agreement</a> {dpaVersion && `(version ${dpaVersion}) `}for this network, and I accept them.
-                  <span className="mt-1 block text-[0.75rem] text-fg-3">Binding German versions: <a href="https://connectionguard.net/nutzungsbedingungen" target="_blank" rel="noopener" lang="de" className="underline underline-offset-4">Nutzungsbedingungen</a>, <a href="https://connectionguard.net/avv" target="_blank" rel="noopener" lang="de" className="underline underline-offset-4">AVV</a></span>
-                </span>
-              </label>
-            </fieldset>
-
-            {config.data && turnstileOn && <Turnstile siteKey={config.data.turnstile_site_key} onToken={onToken} />}
-            {error && <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-danger-text">{error}</p>}
-            <div className="flex items-center gap-4">
-              <button type="submit" className="btn btn-primary h-10 px-5" disabled={!ready || linked}>
-                {linked ? <><Check className="size-4" /> Linked</> : busy ? "Linking…" : "Link server"}
-              </button>
-              {linked && <span role="status" className="text-[0.8125rem] text-fg-2">Opening the setup…</span>}
+              <Choice checked={target === "new"} onChange={() => setTarget("new")} title="Create a new network">
+                <label className="block">
+                  <span className="sr-only">Network name</span>
+                  <input className="input" placeholder="Network name, e.g. Blockhaven" maxLength={64} value={networkName} onChange={(e) => setNetworkName(e.target.value)} autoFocus={networks.length > 0} />
+                </label>
+              </Choice>
             </div>
-            <Privacy />
-          </form>
-        )}
-      </div>
-    </Shell>
+          </fieldset>
+
+          <label className="block">
+            <span className="text-sm font-semibold">Server name <span className="font-normal text-fg-3">(optional)</span></span>
+            <input className="input mt-3" placeholder="e.g. Lobby, Survival, Proxy" maxLength={64} value={serverName} onChange={(e) => setServerName(e.target.value)} />
+          </label>
+
+          <fieldset>
+            <legend className="text-sm font-semibold">Data processing</legend>
+            <ul className="mt-3 space-y-2.5 rounded-lg border border-line bg-page/60 p-4 text-[0.8125rem] leading-relaxed text-fg-2">
+              {AGREEMENT.map((t) => <li key={t} className="flex gap-2.5"><Check aria-hidden className="mt-1 size-3.5 shrink-0 text-fg-3" />{t}</li>)}
+            </ul>
+            <label className="mt-4 flex cursor-pointer items-start gap-3 text-[0.875rem]">
+              <input type="checkbox" checked={accepted} disabled={!dpaVersion}
+                onChange={(e) => setAcceptance(e.target.checked && dpaVersion ? { version: dpaVersion, target } : null)}
+                className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+              <span>
+                I am authorised to accept the <a href="https://connectionguard.net/terms" target="_blank" rel="noopener" className="underline decoration-line-strong underline-offset-4 hover:decoration-fg">terms of service</a> and
+                the <a href="https://connectionguard.net/dpa" target="_blank" rel="noopener" className="underline decoration-line-strong underline-offset-4 hover:decoration-fg">data processing agreement</a> {dpaVersion && `(version ${dpaVersion}) `}for this network, and I accept them.
+                <span className="mt-1 block text-[0.75rem] text-fg-3">Binding German versions: <a href="https://connectionguard.net/nutzungsbedingungen" target="_blank" rel="noopener" lang="de" className="underline decoration-line-strong underline-offset-4">Nutzungsbedingungen</a>, <a href="https://connectionguard.net/avv" target="_blank" rel="noopener" lang="de" className="underline decoration-line-strong underline-offset-4">AVV</a></span>
+              </span>
+            </label>
+          </fieldset>
+
+          {config.data && turnstileOn && <Turnstile siteKey={config.data.turnstile_site_key} onToken={onToken} />}
+          {error && <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-[0.875rem] text-danger-text">{error}</p>}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-6">
+            {/* Once linked the button stays in its colour: a success, not something unavailable. */}
+            <button type="submit" className={`btn btn-primary h-10 px-5 ${linked ? "pointer-events-none" : ""}`} disabled={!linked && !ready} aria-disabled={linked || undefined}>
+              {linked ? <><Check aria-hidden className="size-4" /> Linked</> : busy ? <><LoaderCircle aria-hidden className="size-4 animate-spin" /> Linking…</> : "Link server"}
+            </button>
+            <p role="status" className="text-[0.8125rem] text-fg-3">{linked ? "Opening the setup…" : busy ? null : missing}</p>
+          </div>
+          <div className="lg:hidden"><Privacy /></div>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

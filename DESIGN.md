@@ -323,7 +323,9 @@ A neutral zinc-to-black grayscale with one emerald accent and two reserved state
 
 Pages inside a network sit next to a fixed 240px sidebar from `lg`; below `lg` the sidebar becomes a 56px sticky bar (menu button, wordmark, network name, avatar) that opens it as a drawer. Every page uses the same `.page` column: max 72rem, 16px side padding on mobile, 24px from `sm`, 40px from `lg`, starting 40px below the top on desktop. Narrow pages (forms, settings, team, alerts) stop at 48rem but keep the same left edge as wide ones; they are never centered on their own.
 
-Pages outside a network (sign-in, network list, account, linking, invitations) are focused tasks: a slim 56px top bar with the wordmark and the account button, and one 48rem column that the wordmark shares, so title and wordmark align.
+The first-run pages (sign-in, linking a server, the welcome before the first server) use their own split frame: the task on the left on `surface`, with the wordmark top left, the theme or account button top right and the legal links at the bottom; from `lg` the right half is a sticky `page`-ground aside with a left hairline that shows what the task leads to. The task column is 23rem for a sign-in and 30rem for a form, centered vertically. On phones the aside drops away and only what the task needs from it (the server being linked) moves into the column.
+
+The other pages outside a network (network list, account, invitations) are focused tasks too: a slim 56px top bar with the wordmark and the account button, and one 48rem column that the wordmark shares, so title and wordmark align.
 
 Every page starts with the same page header: title, one line of context in `ink-2` (68ch max), and the page's controls on the right (server scope, range). Content below is cards with 16px gaps.
 
@@ -357,7 +359,7 @@ Quiet and exact.
 - **Primary:** emerald-700 (`emerald-deep`) with white text in light; emerald-500 (`emerald-dark`) with near-black `emerald-dark-ink` text in dark. Hover brightens it by 8%. One per view, for the committing action (linking a server).
 - **Secondary:** surface fill with a `line-strong` stroke; hover fills with `subtle`.
 - **Ghost:** no fill, `ink-2` text; hover fills with `subtle` and darkens the text. Used as 32px square icon buttons (sign out, close, theme on mobile).
-- **Discord:** blurple fill, white text and the Discord mark, 40px tall and full width on sign-in cards. This is the third-party brand exception.
+- **Discord:** blurple fill, white text and the Discord mark, 44px tall and full width on the sign-in pages; it says "Opening Discord…" once pressed. Where Discord sign-in is not configured it is the neutral disabled button. This is the third-party brand exception.
 - **Danger:** red fill (`refused`) with white text, for irreversible deletes only, behind a typed confirmation.
 - **Disabled:** primary and danger buttons turn `subtle` with a `line` stroke and `ink-3` text at full opacity, so an unavailable action never reads as a faded accent. Other buttons use 50% opacity. All disabled buttons get the not-allowed cursor. Transitions are 150ms ease-out on color, border and shadow.
 
@@ -388,6 +390,13 @@ Ranges (24h, 7d, 30d, 90d) and register filters. A subtle track with 2px padding
 A 240px sidebar on the `page` ground with a right hairline. From top: the wordmark, the network switcher (avatar square, network name, "N servers · role", opening a popover with the other networks and "All networks"), then three groups: unlabelled Monitor (Overview, Decisions, Insights, Players when offered), Protection (Servers with a count, Access rules) and Network (Team, Alerts, Activity, Data). Group labels are 0.75rem at 500 in `ink-3`. Items are 32px tall with a 16px icon in `ink-3`, 0.875rem text in `ink-2`; hover fills `subtle`. The current item sits on `surface` with a 1px `line` ring (dark: `subtle` with a `line-strong` ring) and `ink` text, exposed as `aria-current="page"`; only exact matches are current. The account button (avatar and name) sits at the bottom and opens Account and data, the three-way theme choice and Sign out.
 
 Below `lg` the same content opens as a drawer from the left over a dimmed page; Escape and navigation close it.
+
+### First-run Pages
+- **Title:** 600 at 1.75rem, -0.03em, with one line of context in `ink-2`; a step larger than dashboard page titles because each page has one job.
+- **Product preview** (sign-in and welcome aside): the decision log drawn with its real parts (mono IPs, verdict badges, reasons in red when refused) and one why sheet floating over it with the pop shadow, then a caption that labels it as example data. Documentation address ranges only.
+- **Flow:** the path from install to first decisions (Sign in with Discord, Link the server, Choose what to keep out, See every decision) as a numbered list on a 1px line: done steps are emerald with a check, the current one has an `ink` ring and 500 weight, later ones are `ink-3`.
+- **Link form:** the server card (platform, version, link code chip, three totals split by hairlines, a footer line) sits in the aside on wide screens and on top of the form on phones. Networks are radio cards; the selected one turns emerald and opens what it needs (the new network's name). The agreement summary is a hairline box on `page` above the consent checkbox. Under the primary button a status line names what is still missing ("Name the network to continue.", "Accept the agreement to continue."), so a disabled button is never a riddle. After linking the button keeps its colour and says Linked.
+- **Unusable link:** an icon tile, a title that names the problem, the reason, and the `/cg cloud link` command with a copy button; the aside shows the console line to look for.
 
 ### Needs Attention
 The one place for "what is left to do", including first-run setup. One line per note inside one card: a 16px icon (red circle-alert for action, amber info for a tip), the title at 500 weight, a chevron when there is more, the note's fix as a 28px secondary button when there is one ("Start setup", "Add key"; hidden for viewers), and a dismiss button. A line opens in place for the detail, a command, a settings link and, for a lost server, a confirmed remove. Three lines show; the rest sit behind "Show N more". The card header counts what needs the operator.
@@ -434,6 +443,7 @@ Stacked columns per hour or day, up to 24px wide, with a 4px rounded top. Bottom
 - **Don't** set KPI or table numbers in mono.
 - **Don't** bring back the top tab row or the breadcrumb server switcher; navigation lives in the sidebar, and the server scope is a page control.
 - **Don't** show a disabled primary button as a pale accent.
+- **Don't** leave a disabled button without a line saying what enables it.
 - **Don't** add a second to-do surface (checklists, setup bars) next to Needs attention; a new kind of open task becomes a note there.
 
 ## Marketing Site (apps/site)
