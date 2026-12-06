@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decisionEvent } from "@cg/protocol/examples";
-import { configErrorHint, explain, reasonLabel, verdict, versionAtLeast } from "../format.ts";
+import { configErrorHint, explain, period, reasonLabel, verdict, versionAtLeast } from "../format.ts";
 
 describe("register language", () => {
   it("pencils flagged entries on observing servers", () => {
@@ -234,5 +234,14 @@ describe("update notes", () => {
     expect(update("0.6.2-SNAPSHOT")).toBeUndefined();
     expect(update("0.6.0", false)).toBeUndefined();
     expect(notes([server("0.5.1")], 0).find((n) => n.id.startsWith("update:"))).toBeUndefined();
+  });
+});
+
+describe("period", () => {
+  const at = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+  it("names the day once unless the period crosses midnight", () => {
+    expect(period(at(5, 21), at(5, 22))).toBe("Sat 5 Dec, 21:00 – 22:00");
+    expect(period(at(5, 23), at(6, 0))).toBe("Sat 5 Dec, 23:00 – 00:00");
+    expect(period(at(5, 1), at(6, 1))).toBe("Sat 5 Dec, 01:00 – Sun 6 Dec, 01:00");
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDismissed } from "../dismissed.ts";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Ban, ChevronRight, CircleAlert, Eye, Info, ShieldCheck } from "lucide-react";
@@ -179,8 +179,10 @@ const ViewAll = ({ to, networkId, search, children }: { to: string; networkId: s
 
 export function Overview() {
   const { networkId } = useParams({ from: "/n/$networkId" });
-  const { server } = useSearch({ from: "/n/$networkId" });
-  const [range, setRange] = useState<Range>("24h");
+  const { server, range = "24h" } = useSearch({ from: "/n/$networkId" });
+  const navigate = useNavigate();
+  const setRange = (r: Range) => navigate({ to: "/n/$networkId", params: { networkId }, replace: true, resetScroll: false,
+    search: { ...(server ? { server } : {}), ...(r === "24h" ? {} : { range: r }) } });
   const net = useQuery({ queryKey: ["network", networkId], queryFn: () => api.network(networkId) });
   const stats = useQuery({ queryKey: ["stats", networkId, range, server], queryFn: () => api.stats(networkId, range, server), placeholderData: (prev) => prev });
   const refused = useQuery({ queryKey: ["events", networkId, "refused", server], queryFn: () => api.events(networkId, { outcome: "DENY", limit: 6, install: server }) });
@@ -264,7 +266,7 @@ export function Overview() {
       <PageHeader title="Overview" description={statusLine} actions={<>
         <ScopeSelect installs={allInstalls} />
         <div role="group" aria-label="Period" className="segmented">
-          {RANGES.map((r) => <button key={r.id} type="button" aria-pressed={range === r.id} aria-label={r.long} onClick={() => { setRange(r.id); track("range_changed", { range: r.id }); }}>{r.label}</button>)}
+          {RANGES.map((r) => <button key={r.id} type="button" aria-pressed={range === r.id} aria-label={r.long} onClick={() => { void setRange(r.id); track("range_changed", { range: r.id }); }}>{r.label}</button>)}
         </div>
       </>} />
 
@@ -301,7 +303,10 @@ export function Overview() {
 
         {showStats && (
           <Panel id="chart" title={<>Connections <span className="font-normal text-fg-3">· last {rangeLong}</span></>}>
-            <div className="px-5 pb-4 pt-4">{stats.data ? <TallyChart stats={stats.data} /> : <div className="skeleton h-56" />}</div>
+            <div className="px-5 pb-4 pt-4">{stats.data ? (
+              <TallyChart stats={stats.data} keptSince={net.data ? Date.now() - net.data.network.retention_days * 86_400_000 : 0}
+                onOpen={(from, to) => { track("chart_bar_opened", { range }); void navigate({ to: "/n/$networkId/register", params: { networkId }, search: { ...(server ? { server } : {}), from, to } }); }} />
+            ) : <div className="skeleton h-56" />}</div>
           </Panel>
         )}
 

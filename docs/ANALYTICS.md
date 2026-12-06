@@ -58,7 +58,7 @@ Custom events are sent with a `cg_` prefix (`cg_download_clicked`, `cg_server_li
 | `setup_verified`, `setup_verify_skipped` | `seconds`, `local_ip` |
 | `decision_opened` | `outcome`, `reason`, `mode` |
 | `decisions_filtered`, `decisions_searched` | `filter` (never the search text) |
-| `range_changed` | `range` |
+| `range_changed`, `chart_bar_opened` | `range` |
 | `issue_dismissed` | `kind`, `tone` |
 | `review_prompt_shown` | `checks_bucket` (100+, 1k+, 10k+) |
 | `review_prompt_clicked` | `target` (spigotmc, hangar) |

@@ -18,6 +18,12 @@ export function ago(t: number, now = Date.now()): string {
 
 export const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+/** "Sat 5 Dec, 20:00 – 21:00", or both dates when the period crosses midnight. */
+export function period(from: number, to: number): string {
+  const time = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  // A period that ends at midnight still belongs to the day before.
+  return dayKey(from) === dayKey(to - 1) ? `${day(from)}, ${time(from)} – ${time(to)}` : `${day(from)}, ${time(from)} – ${day(to)}, ${time(to)}`;
+}
 export const dayKey = (t: number) => new Date(t).toDateString();
 
 /** "0.5.2-SNAPSHOT" ≥ "0.5.2": development builds already carry the features of their version. */

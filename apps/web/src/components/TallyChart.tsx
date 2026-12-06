@@ -13,8 +13,17 @@ function niceMax(v: number) {
 }
 
 /** Columns of checked connections per bucket; the refused part sits on top in the reserved red. */
-export function TallyChart({ stats }: { stats: Stats }) {
+export function TallyChart({ stats, keptSince, onOpen }: {
+  stats: Stats;
+  /** Single decisions before this time are deleted; the counts stay. Those bars have nothing to open. */
+  keptSince: number;
+  /** Opens the decisions behind one bar. */
+  onOpen: (from: number, to: number) => void;
+}) {
   const [hover, setHover] = useState<number | null>(null);
+  // A finger cannot hover: the first tap shows the numbers, with a button to open them.
+  const [touch, setTouch] = useState(false);
+  const pointer = useRef(""); // the click can come before React has rendered `touch`
   const [width, setWidth] = useState(720);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -39,8 +48,20 @@ export function TallyChart({ stats }: { stats: Stats }) {
     ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
     : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const hovered = hover === null ? null : series[hover];
+  const canOpen = (p: Stats["series"][number]) => p.checks > 0 && p.t >= keptSince;
+  const open = (i: number | null) => { const p = i === null ? undefined : series[i]; if (p && canOpen(p)) onOpen(p.t, p.t + stats.bucket_ms); };
+  const onKey = (e: React.KeyboardEvent) => {
+    const last = series.length - 1;
+    const next = { ArrowLeft: Math.max(0, (hover ?? last + 1) - 1), ArrowRight: Math.min(last, (hover ?? last - 1) + 1), Home: 0, End: last }[e.key];
+    if (next !== undefined) { e.preventDefault(); setTouch(false); setHover(next); }
+    else if (e.key === "Enter") open(hover);
+    else if (e.key === "Escape") setHover(null);
+  };
   const empty = useMemo(() => series.every((p) => p.checks === 0), [series]);
   const pencil = useMemo(() => series.some((p) => p.would_refuse > 0), [series]);
+  // Next to the bar, on the side with room, so the bar about to be clicked stays visible.
+  const at = PAD.left + (hover ?? 0) * slot;
+  const beside = at + slot / 2 < width / 2 ? { left: at + slot + 8 } : { left: Math.max(0, at - 8 - 176) };
   const hatchId = `${titleId.replace(/:/g, "")}-pencil`;
 
   return (
@@ -52,7 +73,9 @@ export function TallyChart({ stats }: { stats: Stats }) {
         <span className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-[3px] bg-danger" /> Refused</span>
       </div>
       <div ref={boxRef}>
-        <svg width={width} height={H} role="img" aria-labelledby={titleId} className="block overflow-visible" onMouseLeave={() => setHover(null)}>
+        <svg width={width} height={H} role="application" tabIndex={0} aria-labelledby={titleId} aria-description="Arrow keys move between bars, Enter opens a bar's decisions."
+          className={`block overflow-visible rounded-md ${touch ? "outline-none!" : ""}`} onKeyDown={onKey} onBlur={() => { if (!touch) setHover(null); }}
+          onPointerLeave={(e) => { if (e.pointerType !== "touch") setHover(null); }}>
           <defs>
             {/* Would-refuse is a state, so it is told apart by texture as well as the amber warning hue. */}
             <pattern id={hatchId} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -80,7 +103,8 @@ export function TallyChart({ stats }: { stats: Stats }) {
                 {hA > 0 && <path d={col(x, base - hA, barW, hA, hW === 0 && hD === 0)} fill="var(--accent)" />}
                 {hW > 0 && <path d={col(x, base - hA - gapW - hW, barW, hW, hD === 0)} fill={`url(#${hatchId})`} />}
                 {hD > 0 && <path d={col(x, base - hA - gapW - hW - gapD - hD, barW, hD, true)} fill="var(--danger)" />}
-                <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={innerH} fill="transparent" onMouseEnter={() => setHover(i)} />
+                <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={innerH} fill="transparent" className={canOpen(p) ? "cursor-pointer" : ""}
+                  onPointerEnter={(e) => { pointer.current = e.pointerType; setTouch(e.pointerType === "touch"); setHover(i); }} onClick={() => { if (pointer.current !== "touch") open(i); }} />
                 {i % labelEvery === 0 && (
                   <text x={x + barW / 2} y={H - 8} textAnchor="middle" className="num fill-fg-3 text-[11px]">{fmtTick(p.t)}</text>
                 )}
@@ -92,13 +116,20 @@ export function TallyChart({ stats }: { stats: Stats }) {
       </div>
       {empty && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-fg-3">No connections checked in this period yet.</p>}
       {hovered && hover !== null && (
-        <div role="status" className="pointer-events-none absolute top-10 z-10 min-w-44 rounded-lg border border-line bg-surface px-3 py-2.5 text-[0.8125rem] shadow-[var(--shadow-pop)]"
-          style={{ left: Math.min(width - 170, Math.max(0, PAD.left + hover * slot + slot / 2 - 80)) }}>
+        <div role="status" className="pointer-events-none absolute top-10 z-10 w-44 rounded-lg border border-line bg-surface px-3 py-2.5 text-[0.8125rem] shadow-[var(--shadow-pop)]"
+          style={beside}>
           <div className="mb-1.5 font-medium">{hourly ? `${fmtTick(hovered.t)}, ${new Date(hovered.t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : fmtTick(hovered.t)}</div>
           <div className="num flex justify-between gap-4"><span className="text-fg-2">Checked</span>{num(hovered.checks)}</div>
           <div className="num flex justify-between gap-4"><span className="flex items-center gap-1.5 text-fg-2"><span className="size-2 rounded-[2px] bg-danger" />Refused</span>{num(hovered.denied)}</div>
           {pencil && <div className="num flex justify-between gap-4"><span className="flex items-center gap-1.5 text-fg-2"><span className="size-2 rounded-[2px] bg-warn" />Would refuse</span>{num(hovered.would_refuse)}</div>}
           <div className="num flex justify-between gap-4"><span className="text-fg-2">VPN found</span>{num(hovered.vpn_positive)}</div>
+          {hovered.checks > 0 && (
+            <div className="mt-2 border-t border-line pt-2 text-[0.75rem] text-fg-3">
+              {!canOpen(hovered) ? "Decisions no longer stored"
+                : touch ? <button type="button" className="pointer-events-auto font-medium text-fg underline underline-offset-4" onClick={() => open(hover)}>Show decisions</button>
+                : "Click to show decisions"}
+            </div>
+          )}
         </div>
       )}
     </figure>
