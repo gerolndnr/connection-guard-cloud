@@ -75,7 +75,7 @@ function Nav({ networkId, onNavigate }: { networkId: string; onNavigate?: () => 
 }
 
 /** Closes a popover on Escape or a click outside it. */
-function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>) {
+export function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) close(); };

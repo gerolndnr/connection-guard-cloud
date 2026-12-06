@@ -77,11 +77,12 @@ const overviewSearch = (s: Record<string, unknown>): { server?: string; range?: 
 });
 const overview = createRoute({ getParentRoute: () => root, path: "/n/$networkId", component: Overview, validateSearch: overviewSearch });
 // ?q= opens the decision log with a search, e.g. a player's UUID from the insights page.
-// ?from=&to= (epoch ms) limits it to a period, e.g. one bar of the overview chart.
-const registerSearch = (s: Record<string, unknown>): { server?: string; q?: string; from?: number; to?: number } => ({
+// ?from=&to= (epoch ms) limits it to a period, e.g. one bar of the overview chart; ?verdict= is the chosen tab.
+const registerSearch = (s: Record<string, unknown>): { server?: string; q?: string; from?: number; to?: number; verdict?: "refused" | "would" | "errors" } => ({
   ...serverSearch(s),
   ...(Number.isSafeInteger(s.from) && Number.isSafeInteger(s.to) && (s.from as number) < (s.to as number) ? { from: s.from as number, to: s.to as number } : {}),
   ...(typeof s.q === "string" && s.q.length <= 100 ? { q: s.q } : {}),
+  ...(s.verdict === "refused" || s.verdict === "would" || s.verdict === "errors" ? { verdict: s.verdict } : {}),
 });
 const register = createRoute({ getParentRoute: () => root, path: "/n/$networkId/register", component: RegisterPage, validateSearch: registerSearch });
 // ?uuid= opens a player's report, e.g. from a decision.

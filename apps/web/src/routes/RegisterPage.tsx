@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CalendarClock, Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { api, type RegisterEvent } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
 import { PageHeader, ScopeSelect } from "../components/Page.tsx";
+import { TimeFilter } from "../components/TimeFilter.tsx";
 import { DecisionTable, WhySheet, displayName } from "../components/Register.tsx";
 import { usePlayerNames } from "../players.ts";
-import { clock, day, num, period } from "../format.ts";
+import { clock, day } from "../format.ts";
 import { track } from "../analytics.ts";
 
 type Filter = "all" | "refused" | "would" | "errors";
@@ -21,9 +22,11 @@ const AUTO_PAGES = 5;
 
 export function RegisterPage() {
   const { networkId } = useParams({ from: "/n/$networkId/register" });
-  const { server, q: initialQ, from, to } = useSearch({ from: "/n/$networkId/register" });
+  const { server, q: initialQ, from, to, verdict: filter = "all" } = useSearch({ from: "/n/$networkId/register" });
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<Filter>("all");
+  // Tab and period live in the URL, so a reload, Back and a shared link keep them.
+  const setSearch = (change: { verdict?: Exclude<Filter, "all"> | undefined; from?: number | undefined; to?: number | undefined }) =>
+    void navigate({ to: ".", replace: true, resetScroll: false, search: (prev: Record<string, unknown>) => ({ ...prev, ...change }) } as never);
   const [input, setInput] = useState(initialQ ?? "");
   const [q, setQ] = useState(initialQ ?? "");
   const [selected, setSelected] = useState<RegisterEvent | null>(null);
@@ -73,8 +76,12 @@ export function RegisterPage() {
         <PageHeader title="Decisions" description="Every checked connection, newest first. Select one to see why." actions={<ScopeSelect installs={installs} />} />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="group" aria-label="Filter" className="segmented">
-            {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); track("decisions_filtered", { filter: f.id }); }}>{f.label}</button>)}
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Filter" className="segmented">
+              {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => { setSearch({ verdict: f.id === "all" ? undefined : f.id }); track("decisions_filtered", { filter: f.id }); }}>{f.label}</button>)}
+            </div>
+            <TimeFilter from={from} to={to} keptSince={Date.now() - (net.data?.network.retention_days ?? 30) * 86_400_000}
+              onChange={(p) => { setSearch({ from: p?.from, to: p?.to }); if (p) track("decisions_filtered", { filter: "time" }); }} />
           </div>
           <label className="ph-no-capture relative w-full sm:w-80">
             <span className="sr-only">Search by player name, IP, UUID, country code or ISP</span>
@@ -82,17 +89,6 @@ export function RegisterPage() {
             <input className="input pl-9" placeholder="Search player, IP, UUID, country code, ISP" maxLength={128} value={input} onChange={(e) => setInput(e.target.value)} />
           </label>
         </div>
-
-        {from !== undefined && to !== undefined && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.8125rem]">
-            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-surface pl-3 pr-1 font-medium">
-              <CalendarClock aria-hidden className="size-3.5 text-fg-3" /><span className="num">{period(from, to)}</span>
-              <button type="button" aria-label="Show all times" title="Show all times" className="grid size-6 place-items-center rounded-md text-fg-3 transition-colors hover:bg-subtle hover:text-fg"
-                onClick={() => navigate({ to: "/n/$networkId/register", params: { networkId }, search: server ? { server } : {} })}><X aria-hidden className="size-3.5" /></button>
-            </span>
-            {!events.isPending && !events.error && !filling && <span role="status" className="num text-fg-2">{hasNextPage ? `Newest ${num(rows.length)} decisions` : `${num(rows.length)} ${rows.length === 1 ? "decision" : "decisions"}`}</span>}
-          </div>
-        )}
 
         <div className="card mt-4 overflow-hidden">
           {events.isPending || (filling && rows.length === 0) ? (

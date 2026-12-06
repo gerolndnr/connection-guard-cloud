@@ -18,11 +18,31 @@ export function ago(t: number, now = Date.now()): string {
 
 export const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-/** "Sat 5 Dec, 20:00 – 21:00", or both dates when the period crosses midnight. */
+export const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+/** Midnight some days later or earlier, also across a clock change. */
+export function shiftDay(t: number, days: number): number {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
+}
+const hm = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** "Sat 5 Dec" for whole days, "Sat 5 Dec, 20:00 – 21:00", or both dates when the period spans more than one day. */
 export function period(from: number, to: number): string {
-  const time = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   // A period that ends at midnight still belongs to the day before.
-  return dayKey(from) === dayKey(to - 1) ? `${day(from)}, ${time(from)} – ${time(to)}` : `${day(from)}, ${time(from)} – ${day(to)}, ${time(to)}`;
+  const last = to - 1;
+  const oneDay = dayKey(from) === dayKey(last);
+  if (from === startOfDay(from) && to === startOfDay(to)) return oneDay ? day(from) : `${day(from)} – ${day(last)}`;
+  return oneDay ? `${day(from)}, ${hm(from)} – ${hm(to)}` : `${day(from)}, ${hm(from)} – ${day(to)}, ${hm(to)}`;
+}
+
+/** A period as the calendar edits it: first and last day (midnights) and two times. An end of 00:00 is the end of the last day. */
+export interface PeriodDraft { first: number; last: number; start: string; end: string }
+export const draftOf = (from: number, to: number): PeriodDraft => ({ first: startOfDay(from), last: startOfDay(to - 1), start: hm(from), end: hm(to) });
+export function periodOf(d: PeriodDraft): { from: number; to: number } | null {
+  const at = (t: number, time: string) => { const [h, m] = time.split(":").map(Number); return new Date(t).setHours(h!, m!, 0, 0); };
+  const from = at(d.first, d.start);
+  const to = d.end === "00:00" ? shiftDay(d.last, 1) : at(d.last, d.end);
+  return from < to ? { from, to } : null;
 }
 export const dayKey = (t: number) => new Date(t).toDateString();
 
