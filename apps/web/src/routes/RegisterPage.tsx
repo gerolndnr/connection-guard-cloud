@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { api, type RegisterEvent } from "../api.ts";
 import { Shell } from "../components/Shell.tsx";
 import { PageHeader, ScopeSelect } from "../components/Page.tsx";
+import { TimeFilter } from "../components/TimeFilter.tsx";
 import { DecisionTable, WhySheet, displayName } from "../components/Register.tsx";
 import { usePlayerNames } from "../players.ts";
+import { clock, day } from "../format.ts";
 import { track } from "../analytics.ts";
 
 type Filter = "all" | "refused" | "would" | "errors";
@@ -15,10 +17,16 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const outcomeFor: Record<Filter, string | undefined> = { all: undefined, refused: "DENY", would: "WOULD_REFUSE", errors: "ERROR" };
 
+const PAGE = 100;
+const AUTO_PAGES = 5;
+
 export function RegisterPage() {
   const { networkId } = useParams({ from: "/n/$networkId/register" });
-  const { server, q: initialQ } = useSearch({ from: "/n/$networkId/register" });
-  const [filter, setFilter] = useState<Filter>("all");
+  const { server, q: initialQ, from, to, verdict: filter = "all" } = useSearch({ from: "/n/$networkId/register" });
+  const navigate = useNavigate();
+  // Tab and period live in the URL, so a reload, Back and a shared link keep them.
+  const setSearch = (change: { verdict?: Exclude<Filter, "all"> | undefined; from?: number | undefined; to?: number | undefined }) =>
+    void navigate({ to: ".", replace: true, resetScroll: false, search: (prev: Record<string, unknown>) => ({ ...prev, ...change }) } as never);
   const [input, setInput] = useState(initialQ ?? "");
   const [q, setQ] = useState(initialQ ?? "");
   const [selected, setSelected] = useState<RegisterEvent | null>(null);
@@ -28,21 +36,35 @@ export function RegisterPage() {
 
   const net = useQuery({ queryKey: ["network", networkId], queryFn: () => api.network(networkId) });
   const events = useInfiniteQuery({
-    queryKey: ["register", networkId, filter, q, server],
-    queryFn: ({ pageParam }) => api.events(networkId, { outcome: outcomeFor[filter], q, before: pageParam, limit: 100, install: server }),
+    queryKey: ["register", networkId, filter, q, server, from, to],
+    queryFn: ({ pageParam }) => api.events(networkId, { outcome: outcomeFor[filter], q, from, before: pageParam ?? to, limit: PAGE, install: server }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => last.next_before ?? undefined,
+    // A past period no longer changes, and a refetch reads every loaded page again.
+    refetchInterval: (query) => (to !== undefined && to < Date.now()) || (query.state.data?.pages.length ?? 0) > AUTO_PAGES ? false : 60_000,
   });
   const rows = useMemo(() => events.data?.pages.flatMap((p) => p.events) ?? [], [events.data]);
 
-  // Rows that arrive on a background refetch get a brief highlight.
-  const seen = useRef<Set<string> | null>(null);
+  // A page can come back short or empty when few decisions match, so keep going until the list has grown by a
+  // screenful. A rare match in a long log stops after a few requests and says how far back it looked.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = events;
+  const list = JSON.stringify([networkId, filter, q, server, from, to]);
+  const pages = events.data?.pages.length ?? 0;
+  const [goal, setGoal] = useState({ list, rows: PAGE, pages: AUTO_PAGES });
+  const want = goal.list === list ? goal : { list, rows: PAGE, pages: AUTO_PAGES };
+  const filling = hasNextPage && !isError && rows.length < want.rows && pages < want.pages;
+  useEffect(() => { if (filling && !isFetching) void fetchNextPage(); }, [filling, isFetching, fetchNextPage]);
+  const loadOlder = () => { setGoal({ list, rows: rows.length + PAGE, pages: pages + AUTO_PAGES }); void fetchNextPage(); };
+  const reached = events.data?.pages.at(-1)?.next_before ?? null;
+
+  // Rows that arrive on top with a background refetch get a brief highlight.
+  const seen = useRef<{ list: string; newest: number } | null>(null);
   const fresh = useMemo(() => {
-    const ids = new Set(rows.map((r) => r.id));
     const prev = seen.current;
-    seen.current = ids;
-    return prev ? new Set([...ids].filter((id) => !prev.has(id))) : new Set<string>();
-  }, [rows]);
+    const newest = rows[0]?.at;
+    if (newest !== undefined) seen.current = { list, newest };
+    return prev?.list === list ? new Set(rows.filter((r) => r.at > prev.newest).map((r) => r.id)) : new Set<string>();
+  }, [rows, list]);
 
   const installs = net.data?.installs ?? [];
   // Only decisions without a reported name need a Mojang lookup.
@@ -54,8 +76,12 @@ export function RegisterPage() {
         <PageHeader title="Decisions" description="Every checked connection, newest first. Select one to see why." actions={<ScopeSelect installs={installs} />} />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="group" aria-label="Filter" className="segmented">
-            {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); track("decisions_filtered", { filter: f.id }); }}>{f.label}</button>)}
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Filter" className="segmented">
+              {FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => { setSearch({ verdict: f.id === "all" ? undefined : f.id }); track("decisions_filtered", { filter: f.id }); }}>{f.label}</button>)}
+            </div>
+            <TimeFilter from={from} to={to} keptSince={Date.now() - (net.data?.network.retention_days ?? 30) * 86_400_000}
+              onChange={(p) => { setSearch({ from: p?.from, to: p?.to }); if (p) track("decisions_filtered", { filter: "time" }); }} />
           </div>
           <label className="ph-no-capture relative w-full sm:w-80">
             <span className="sr-only">Search by player name, IP, UUID, country code or ISP</span>
@@ -65,13 +91,15 @@ export function RegisterPage() {
         </div>
 
         <div className="card mt-4 overflow-hidden">
-          {events.isPending ? (
+          {events.isPending || (filling && rows.length === 0) ? (
             <div className="space-y-2 p-4">{Array.from({ length: 10 }, (_, k) => <div key={k} className="skeleton h-7" />)}</div>
           ) : events.error ? (
             <p role="alert" className="px-4 py-8 text-center text-danger-text">Decisions could not be loaded. They retry every minute.</p>
           ) : rows.length === 0 ? (
             <div className="px-4 py-12 text-center text-fg-2">
-              {q ? <>No matching decisions. Search by stored player name, IP, UUID, two-letter country code or ISP.</>
+              {hasNextPage && reached !== null ? <>No matches back to {day(reached)}, {clock(reached)}.</>
+                : q ? <>No matching decisions. Search by stored player name, IP, UUID, two-letter country code or ISP.</>
+                : from !== undefined ? "No matching decisions in this period."
                 : filter === "refused" ? "Nothing refused in the last 30 days."
                 : filter === "would" ? "Nothing would have been refused."
                 : filter === "errors" ? "No errors."
@@ -83,10 +111,10 @@ export function RegisterPage() {
             </div>
           )}
         </div>
-        {events.hasNextPage && (
+        {hasNextPage && !(filling && rows.length === 0) && (
           <div className="mt-4 flex justify-center">
-            <button type="button" className="btn btn-secondary" disabled={events.isFetchingNextPage} onClick={() => events.fetchNextPage()}>
-              {events.isFetchingNextPage ? "Loading…" : "Load older"}
+            <button type="button" className="btn btn-secondary" disabled={events.isFetchingNextPage || filling} onClick={loadOlder}>
+              {events.isFetchingNextPage || filling ? "Loading…" : "Load older"}
             </button>
           </div>
         )}

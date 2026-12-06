@@ -128,8 +128,13 @@ function Lookup({ networkId }: { networkId: string }) {
     // Names are matched against the decision log: the dashboard cannot ask Mojang directly.
     setBusy(true);
     try {
-      const { events } = await api.events(networkId, { q: input, limit: 200 });
-      const hit = events.find((ev) => ev.uuid && ev.name?.toLowerCase() === input.toLowerCase());
+      let hit: RegisterEvent | undefined;
+      let before: number | undefined;
+      do {
+        const res = await api.events(networkId, { q: input, limit: 200, before });
+        hit = res.events.find((ev) => ev.uuid && ev.name?.toLowerCase() === input.toLowerCase());
+        before = res.next_before ?? undefined;
+      } while (!hit && before !== undefined);
       if (hit?.uuid) open(hit.uuid);
       else setError(`Nobody called ${input} is in this network's decision log. Enter their UUID instead.`);
     } catch {

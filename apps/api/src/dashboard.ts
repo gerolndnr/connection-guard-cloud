@@ -316,27 +316,55 @@ dashboard.get("/networks/:id/stats", async (c) => {
 });
 
 const EventSearch = z.object({ q: z.string().max(128) });
+// How much one request may unpack. A filter that rarely matches stops here and continues on the next page.
+const MAX_BATCHES = 500;
+const MAX_EVENTS = 3000;
 
+/**
+ * The decision log, newest first. A page can hold fewer rows than `limit`, even none, while `next_before` is set:
+ * only a null `next_before` means the end. `from` limits the list to a period (a bar of the overview chart).
+ */
 dashboard.on(["GET", "POST"], "/networks/:id/events", async (c) => {
   const env = c.env;
   const id = c.req.param("id");
   if (!(await roleIn(env, id, c.get("user").id))) return c.json({ error: "not_found" }, 404);
   const before = Number(c.req.query("before") ?? Date.now() + 1);
+  const from = Number(c.req.query("from") ?? 0);
+  const limit = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 50)));
+  if (![before, from, limit].every(Number.isFinite)) return c.json({ error: "bad_request" }, 400);
   const outcome = c.req.query("outcome");
   // New dashboards keep search terms (which may be player names or IPs) out of request URLs and their logs.
   const search = EventSearch.safeParse(c.req.method === "POST" ? await c.req.json().catch(() => null) : { q: c.req.query("q") ?? "" });
   if (!search.success) return c.json({ error: "bad_request" }, 400);
   const query = search.data.q.trim().toLowerCase();
-  const limit = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 50)));
   const installId = c.req.query("install");
-  const batches = await env.DB.prepare(
-    `SELECT install_id, payload FROM event_batches WHERE network_id = ? AND first_at < ?
-     ${outcome === "DENY" ? "AND denied_count > 0" : ""} ${installId ? "AND install_id = ?" : ""} ORDER BY last_at DESC LIMIT 40`,
-  ).bind(...(installId ? [id, before, installId] : [id, before])).all<{ install_id: string; payload: ArrayBuffer | number[] }>();
+
+  // Short lists (the overview polls for six refusals every minute) look less far back.
+  const maxBatches = Math.min(MAX_BATCHES, limit * 20);
+  const { results: found } = await env.DB.prepare(
+    `SELECT id, last_at, event_count, denied_count FROM event_batches WHERE network_id = ? AND last_at >= ? AND first_at < ?
+     ${outcome === "DENY" ? "AND denied_count > 0" : ""} ${installId ? "AND install_id = ?" : ""} ORDER BY last_at DESC LIMIT ${maxBatches + 1}`,
+  ).bind(id, from, before, ...(installId ? [installId] : [])).all<{ id: number; last_at: number; event_count: number; denied_count: number }>();
+  // Read until the page is surely full: the counts say how many rows a batch adds, except under a search or a filter
+  // without a count. Batches that reach past `before` were partly shown already; they are read again and not counted,
+  // and batches that end at the same moment stay together, so every page gets further back.
+  let take = 0;
+  for (let rows = 0, events = 0; take < Math.min(found.length, maxBatches); take++) {
+    const b = found[take]!;
+    if ((rows >= limit * 2 + 20 || events >= MAX_EVENTS) && b.last_at < found[take - 1]!.last_at) break;
+    if (b.last_at >= before) continue;
+    events += b.event_count;
+    if (!query && (!outcome || outcome === "DENY")) rows += outcome ? b.denied_count : b.event_count;
+  }
+  // Unread batches end at or before this moment, so only decisions after it are complete.
+  const unread = found[take]?.last_at ?? null;
+
+  const batches = await env.DB.prepare("SELECT install_id, payload FROM event_batches WHERE id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(found.slice(0, take).map((b) => b.id))).all<{ install_id: string; payload: ArrayBuffer | number[] }>();
   const events: (DecisionEvent & { install_id: string })[] = [];
   for (const b of batches.results) {
     for (const e of await gunzipJson<DecisionEvent[]>(b.payload)) {
-      if (e.at >= before) continue;
+      if (e.at >= before || e.at < from || (unread !== null && e.at <= unread)) continue;
       if (outcome === "WOULD_REFUSE") {
         // Observe mode: flagged but admitted, i.e. what ENFORCE would have refused.
         if (!(e.mode === "OBSERVE" && e.outcome === "ALLOW" && e.flags.length > 0)) continue;
@@ -348,8 +376,11 @@ dashboard.on(["GET", "POST"], "/networks/:id/events", async (c) => {
     }
   }
   events.sort((a, b) => b.at - a.at);
-  const page = events.slice(0, limit);
-  return c.json({ events: page, next_before: page.length === limit ? page[page.length - 1]!.at : null });
+  // Decisions of the same millisecond stay on one page: the next one starts strictly before it.
+  let end = Math.min(limit, events.length);
+  while (end > 0 && end < events.length && events[end]!.at === events[end - 1]!.at) end++;
+  const next = end < events.length ? events[end - 1]!.at : unread !== null ? Math.min(unread + 1, before - 1) : null;
+  return c.json({ events: events.slice(0, end), next_before: next });
 });
 
 // A manager accepts a new DPA version for an existing network (the link flow accepts it for new ones).

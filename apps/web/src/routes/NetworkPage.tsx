@@ -325,12 +325,11 @@ async function exportNetwork(networkId: string) {
   const [view, rules, members, activity] = await Promise.all([api.network(networkId), api.rules(networkId), api.members(networkId), api.activity(networkId).catch(() => ({ activity: [] }))]);
   const events = [];
   let before: number | undefined;
-  for (let page = 0; page < 50; page++) {
+  do {
     const res = await api.events(networkId, { limit: 200, before });
     events.push(...res.events);
-    if (!res.next_before) break;
-    before = res.next_before;
-  }
+    before = res.next_before ?? undefined;
+  } while (before !== undefined);
   const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), network: view.network, servers: view.installs, members: members.members, rules: rules.rules, activity: activity.activity, decisions: events }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

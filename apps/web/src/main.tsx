@@ -5,7 +5,7 @@ import { RouterProvider, createRootRoute, createRoute, createRouter, Outlet, red
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
-import { ApiError } from "./api.ts";
+import { ApiError, type Range } from "./api.ts";
 import { Home } from "./routes/Home.tsx";
 import { LinkPage } from "./routes/LinkPage.tsx";
 import { Overview } from "./routes/Overview.tsx";
@@ -70,11 +70,19 @@ const linkSearch = (s: Record<string, unknown>): { src?: (typeof LINK_SOURCES)[n
 const link = createRoute({ getParentRoute: () => root, path: "/link/$code", component: LinkPage, validateSearch: linkSearch });
 const serverSearch = (s: Record<string, unknown>): { server?: string } =>
   typeof s.server === "string" && /^ins_[A-Za-z0-9]{20,32}$/.test(s.server) ? { server: s.server } : {};
-const overview = createRoute({ getParentRoute: () => root, path: "/n/$networkId", component: Overview, validateSearch: serverSearch });
-// ?q= opens the decision log with a search, e.g. a player's UUID from the insights page.
-const registerSearch = (s: Record<string, unknown>): { server?: string; q?: string } => ({
+// ?range= keeps the chosen period, so Back from a bar's decisions returns to the same chart.
+const overviewSearch = (s: Record<string, unknown>): { server?: string; range?: Range } => ({
   ...serverSearch(s),
+  ...(s.range === "7d" || s.range === "30d" || s.range === "90d" ? { range: s.range } : {}),
+});
+const overview = createRoute({ getParentRoute: () => root, path: "/n/$networkId", component: Overview, validateSearch: overviewSearch });
+// ?q= opens the decision log with a search, e.g. a player's UUID from the insights page.
+// ?from=&to= (epoch ms) limits it to a period, e.g. one bar of the overview chart; ?verdict= is the chosen tab.
+const registerSearch = (s: Record<string, unknown>): { server?: string; q?: string; from?: number; to?: number; verdict?: "refused" | "would" | "errors" } => ({
+  ...serverSearch(s),
+  ...(Number.isSafeInteger(s.from) && Number.isSafeInteger(s.to) && (s.from as number) < (s.to as number) ? { from: s.from as number, to: s.to as number } : {}),
   ...(typeof s.q === "string" && s.q.length <= 100 ? { q: s.q } : {}),
+  ...(s.verdict === "refused" || s.verdict === "would" || s.verdict === "errors" ? { verdict: s.verdict } : {}),
 });
 const register = createRoute({ getParentRoute: () => root, path: "/n/$networkId/register", component: RegisterPage, validateSearch: registerSearch });
 // ?uuid= opens a player's report, e.g. from a decision.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decisionEvent } from "@cg/protocol/examples";
-import { configErrorHint, explain, reasonLabel, verdict, versionAtLeast } from "../format.ts";
+import { configErrorHint, draftOf, explain, period, periodOf, reasonLabel, verdict, versionAtLeast } from "../format.ts";
 
 describe("register language", () => {
   it("pencils flagged entries on observing servers", () => {
@@ -234,5 +234,25 @@ describe("update notes", () => {
     expect(update("0.6.2-SNAPSHOT")).toBeUndefined();
     expect(update("0.6.0", false)).toBeUndefined();
     expect(notes([server("0.5.1")], 0).find((n) => n.id.startsWith("update:"))).toBeUndefined();
+  });
+});
+
+describe("period", () => {
+  const at = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+  it("names the day once unless the period crosses midnight", () => {
+    expect(period(at(5, 21), at(5, 22))).toBe("Sat 5 Dec, 21:00 – 22:00");
+    expect(period(at(5, 23), at(6, 0))).toBe("Sat 5 Dec, 23:00 – 00:00");
+    expect(period(at(5, 1), at(6, 1))).toBe("Sat 5 Dec, 01:00 – Sun 6 Dec, 01:00");
+  });
+  it("leaves the times out for whole days", () => {
+    expect(period(at(5, 0), at(6, 0))).toBe("Sat 5 Dec");
+    expect(period(at(4, 0), at(7, 0))).toBe("Fri 4 Dec – Sun 6 Dec");
+  });
+  it("survives the calendar: an end of 00:00 is the end of the last day", () => {
+    for (const [from, to] of [[at(5, 21), at(5, 22)], [at(5, 23), at(6, 0)], [at(5, 0), at(6, 0)], [at(5, 1), at(6, 1)]] as const) {
+      expect(periodOf(draftOf(from, to))).toEqual({ from, to });
+    }
+    expect(periodOf({ first: at(5, 0), last: at(5, 0), start: "22:00", end: "21:00" })).toBeNull();
+    expect(periodOf({ first: at(5, 0), last: at(5, 0), start: "21:00", end: "21:00" })).toBeNull();
   });
 });

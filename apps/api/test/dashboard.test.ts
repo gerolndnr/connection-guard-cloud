@@ -66,6 +66,54 @@ describe("dashboard API", () => {
     expect((await api(stranger, `/installs/${ins.install_id}/unlink`, { json: {} })).status).toBe(404);
   });
 
+  it("pages through the whole decision log, however small or overlapping the batches are", { timeout: 20_000 }, async () => {
+    const cookie = await login();
+    const a = await install();
+    const { network_id } = await (await claim(cookie, a.link_code!)).json<{ network_id: string }>();
+    const b = await install();
+    await api(cookie, `/link/${b.link_code}`, { json: { network_id, accept_dpa: true, dpa_version: env.DPA_VERSION, turnstile_token: "test" } });
+    const t0 = Math.floor((Date.now() - 6 * 3_600_000) / 3_600_000) * 3_600_000;
+    const event = (at: number, extra = {}) => ({ ...decisionEvent, id: crypto.randomUUID(), at, ip: "192.0.2.1", outcome: "ALLOW" as const, ...extra });
+    // Server a: one decision per sync. Server b: batches that overlap a's, with several decisions in the same millisecond.
+    const sent: { id: string; at: number }[] = [];
+    for (let k = 0; k < 70; k++) {
+      const events = [event(t0 + k * 60_000, k === 3 ? { outcome: "DENY", reason: "VPN_FLAG", ip: "198.51.100.7" } : {})];
+      sent.push(...events);
+      await syncOk(a, { seq: k + 1, events });
+    }
+    for (let k = 0; k < 3; k++) {
+      const events = [0, 0, 0, 10, 20, 20].map((m) => event(t0 + (k * 20 + m) * 60_000));
+      sent.push(...events);
+      await syncOk(b, { seq: k + 1, events });
+    }
+    const list = async (params: string) => {
+      const events: { id: string; at: number }[] = [];
+      for (let before: number | null = null, n = 0; n < 400; n++) {
+        const page: { events: { id: string; at: number }[]; next_before: number | null } =
+          await (await api(cookie, `/networks/${network_id}/events?${params}${before === null ? "" : `&before=${before}`}`)).json();
+        events.push(...page.events);
+        if (page.next_before === null) return events;
+        if (before !== null) expect(page.next_before).toBeLessThan(before);
+        before = page.next_before;
+      }
+      throw new Error("paging does not end");
+    };
+    const ids = (events: { id: string }[]) => events.map((e) => e.id).sort();
+    for (const limit of [1, 7, 100]) {
+      const all = await list(`limit=${limit}`);
+      expect(ids(all)).toEqual(ids(sent));
+      expect(all.map((e) => e.at)).toEqual(all.map((e) => e.at).sort((x, y) => y - x));
+    }
+    // A single match far back, and one period: its start belongs to it, its end to the next one.
+    expect(await list("limit=1&outcome=DENY")).toHaveLength(1);
+    expect(await list("limit=1&q=198.51.100.7")).toHaveLength(1);
+    const part = { from: t0 + 20 * 60_000, to: t0 + 40 * 60_000 };
+    const inPart = await (await api(cookie, `/networks/${network_id}/events?limit=200&from=${part.from}&before=${part.to}`)).json<{ events: { id: string }[]; next_before: null }>();
+    expect(ids(inPart.events)).toEqual(ids(sent.filter((e) => e.at >= part.from && e.at < part.to)));
+    expect(inPart.next_before).toBeNull();
+    expect((await api(cookie, `/networks/${network_id}/events?from=x`)).status).toBe(400);
+  });
+
   it("lists, filters and deletes decision events", async () => {
     const ins = await install();
     const cookie = await login();
