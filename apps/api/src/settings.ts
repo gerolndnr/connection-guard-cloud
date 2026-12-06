@@ -2,7 +2,7 @@
 import type { Hono } from "hono";
 import { capture } from "./analytics.ts";
 import { z } from "zod";
-import { CONFIG_FIELDS, ConfigValues, SECRET_PATHS, fieldSchema, isConfigPath, supportsPath, type ConfigPath, type Status } from "@cg/protocol";
+import { CONFIG_FIELDS, ConfigValues, SECRET_PATHS, fieldSchema, isConfigPath, supportsPath, supportsValue, type ConfigPath, type Status } from "@cg/protocol";
 import type { AppEnv, Env } from "./env.ts";
 import { HOT_WINDOW, WATCH_WINDOW } from "./governor.ts";
 import { openSecrets, sealSecrets } from "./secrets.ts";
@@ -114,7 +114,8 @@ export function registerSettings(app: Hono<AppEnv>) {
     // A plugin refuses a whole change containing a path it does not accept, so gated paths only go to servers that list them.
     const unsupported = (statusJson: string | null, pluginVersion: string) => {
       const snapshot = statusJson ? (JSON.parse(statusJson) as Status).config : null;
-      return [...Object.keys(values), ...Object.keys(secrets)].filter((p) => !supportsPath(snapshot, p, pluginVersion));
+      return [...Object.entries(values).filter(([p, value]) => !supportsValue(snapshot, p, value, pluginVersion)).map(([p]) => p),
+        ...Object.keys(secrets).filter((p) => !supportsPath(snapshot, p, pluginVersion))];
     };
     if (apply_to === "server") {
       const missing = unsupported(access.status_json, access.plugin_version);

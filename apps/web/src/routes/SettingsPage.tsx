@@ -110,12 +110,14 @@ type SectionId = "mode" | "vpn" | "countries" | "actions" | "exemptions" | "adva
 const SECTION_LABEL: Record<SectionId, string> = {
   mode: "Protection", vpn: "Detection", countries: "Countries", actions: "When flagged", exemptions: "Exemptions", advanced: "Advanced",
 };
+const IP2LOCATION_KEY = "provider.geo.ip2location.api-key";
+
 /** Which section a setting (or secret) lives in, so the navigation can mark unsaved changes and errors. */
 function sectionOf(path: string): SectionId {
   if (path === "operation.mode") return "mode";
   if (/^behavior\.(vpn|geo)\.exemptions$/.test(path)) return "exemptions";
   if (/^behavior\.(vpn|geo)\.(kick-player|notify-staff|send-webhook)/.test(path)) return "actions";
-  if (path.startsWith("behavior.geo.") || path === "provider.geo.service" || path === "failure-policy.geo" || path === "provider.cache.expiration.geo") return "countries";
+  if (path.startsWith("behavior.geo.") || path.startsWith("provider.geo.") || path === "failure-policy.geo" || path === "provider.cache.expiration.geo") return "countries";
   return "vpn";
 }
 
@@ -486,7 +488,9 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
   for (const f of Object.keys(errors)) marks[sectionOf(f)] = "error";
   const inAny = (paths: string[]) => paths.some((p) => dirtyFields.includes(p) || p in errors);
   const vpnAdvanced = ["provider.vpn-failover.enabled", "provider.max-external-attempts", "required-positive-flags", "failure-policy.vpn", "provider.cache.expiration.vpn"];
-  const geoAdvanced = ["provider.geo.service", "failure-policy.geo", "provider.cache.expiration.geo"];
+  const geoAdvanced = ["provider.geo.service", IP2LOCATION_KEY, "failure-policy.geo", "provider.cache.expiration.geo"];
+  // From the plugin release that knows IP2Location.io; older plugins refuse the value.
+  const hasIp2Location = supportsPath(effective, IP2LOCATION_KEY) || v<string>("provider.geo.service") === "IP2Location";
   const hours = (path: string) => Math.round((v<number>(path) ?? 60) / 60);
   const policyWord = (path: string) => ({ OPEN: "let in", CLOSED: "refuse", OBSERVE: "let in and log" } as Record<string, string>)[v<string>(path)] ?? "";
 
@@ -688,12 +692,20 @@ function ServerSettings({ networkId, install, serverCount, canManage }: { networ
             <>
               <Row label="Country lookup" managed={managed("provider.geo.service")} help="Where the country of an IP address comes from.">
                 <select className="input" value={v<string>("provider.geo.service")} onChange={(e) => set("provider.geo.service", e.target.value)}>
+                  {hasIp2Location && <option value="IP2Location">IP2Location.io (free, key optional)</option>}
                   <option value="IP-API">IP-API (free, no key)</option>
                   <option value="ProxyCheck">ProxyCheck (uses its key above)</option>
                   <option value="Local">Local database (imported on the server)</option>
                   <option value="Disabled">Disabled</option>
                 </select>
               </Row>
+              {v<string>("provider.geo.service") === "IP2Location" && (
+                <Row label="IP2Location.io key" managed={managed(IP2LOCATION_KEY)}
+                  help={<>Optional. Without a key: 1,000 lookups a day. A free key: 50,000 a month. Free use asks for a credit on your server, such as “This server uses IP2Location.io IP geolocation web service.” <a href="https://www.ip2location.io/pricing" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-fg-2 hover:text-fg">Plans <ExternalLink className="size-3" /></a></>}>
+                  <SecretField state={secretState(IP2LOCATION_KEY)} edit={secretEdit(IP2LOCATION_KEY)} onEdit={(e) => setSecrets({ ...secrets, [IP2LOCATION_KEY]: e })}
+                    placeholder="IP2Location.io API key (optional)" />
+                </Row>
+              )}
               <Row label="If the country is unknown" managed={managed("failure-policy.geo")}>
                 <Segmented name="Country failure policy" value={v<string>("failure-policy.geo") as "OPEN"} onChange={(x) => set("failure-policy.geo", x)} options={FAILURE} />
               </Row>
