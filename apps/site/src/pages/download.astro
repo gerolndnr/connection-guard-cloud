@@ -3,6 +3,7 @@ import Base from "../layouts/Base.astro";
 import stats from "../data/stats.json";
 import { breadcrumbs, software } from "../lib/seo";
 import { showBenchmark, perf, CURRENT, num, versionOf } from "../lib/benchmark";
+import { testedSentence, TESTED_CAVEAT } from "../data/release";
 type Source = { name: string; url: string; downloads: number; stale: boolean; fetchedAt?: string };
 const s = stats.sources as Record<string, Source>;
 const v = stats.latest?.version;
@@ -91,7 +92,7 @@ const burst = perf(CURRENT, "burst");
           </div>
         ))}
       </div>
-      <p class="mt-4 text-[0.8125rem] text-fg-3">Build targets don't prove every server version was tested. Before release, 0.7.0 passed startup, help, reload and shutdown checks on Paper 1.21.11, 26.3 and 26.4 (alpha), Folia 26.3, Velocity 3.4.0 and 4.3.1 and BungeeCord, as a new install and as an upgrade from 0.6.2. These checks do not prove every server version or authenticated-account scenario.</p>
+      <p class="mt-4 text-[0.8125rem] text-fg-3">Build targets don't prove every server version was tested. {testedSentence()} {TESTED_CAVEAT}</p>
     </div>
   </section>
 

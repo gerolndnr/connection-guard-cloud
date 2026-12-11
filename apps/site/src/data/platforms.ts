@@ -1,4 +1,5 @@
 // Platform landing pages. Facts follow the released plugin's quickstarts (docs/quickstarts in gerolndnr/connection-guard).
+import { RELEASE_CHECKS, testedSentence, TESTED_CAVEAT } from "./release";
 export type Faq = { q: string; a: string };
 export type Platform = {
   slug: "velocity" | "bungeecord" | "paper";
@@ -38,10 +39,10 @@ export const PLATFORMS: Platform[] = [
       "A refused player never reaches a backend server, and every backend shares the same cache, rules and quota.",
       "Backends behind the proxy don't need Connection Guard. They should only accept connections forwarded by Velocity, which Connection Guard doesn't replace.",
     ],
-    console: "cg info 203.0.113.7",
+    console: "cg explain 203.0.113.7",
     faq: [
       { q: "Do I need to install it on my backend servers too?", a: "No. Install Connection Guard on the Velocity proxy that receives player connections. Configure your backends to accept only forwarded connections from the proxy, as Velocity documents; Connection Guard doesn't replace that setup." },
-      { q: "Which Java version does the Velocity version need?", a: "Java 17 or newer. The Velocity adapter targets the Velocity 3.3 API. Follow Velocity's own Java requirements, which may be newer." },
+      { q: "Which Java version does the Velocity version need?", a: `Java 17 or newer. The Velocity adapter targets the Velocity 3.3 API. Follow Velocity's own Java requirements, which may be newer. ${testedSentence(["velocity"])} ${TESTED_CAVEAT}` },
       ...shared,
     ],
   },
@@ -60,9 +61,9 @@ export const PLATFORMS: Platform[] = [
       "Checking once at the proxy avoids duplicate lookups on each backend, so your detection quota lasts longer.",
       "Backend servers don't need a copy. Make sure they only accept connections from your proxy; Connection Guard doesn't replace that.",
     ],
-    console: "cg info 203.0.113.7",
+    console: "cg explain 203.0.113.7",
     faq: [
-      { q: "Does it work on Waterfall?", a: "Connection Guard ships one JAR for BungeeCord-based proxies, and the release lists Waterfall as a supported loader. Test on your own proxy version before going live." },
+      { q: "Does it work on Waterfall?", a: `Connection Guard ships one JAR for BungeeCord-based proxies, and the release lists Waterfall as a supported loader. ${testedSentence(["bungeecord"])} Test on your own proxy version before going live.` },
       { q: "Do I need to install it on my backend servers too?", a: "No. Install it on the proxy that receives player connections. Backends behind the proxy only need to be locked to the proxy, which you configure in BungeeCord and your server software." },
       ...shared,
     ],
@@ -80,12 +81,12 @@ export const PLATFORMS: Platform[] = [
     where: [
       "On a single Paper or Spigot server, install Connection Guard in that server's plugins folder.",
       "Running a network behind BungeeCord or Velocity? Install it on the proxy instead. The proxy sees the real player address and one installation covers every backend.",
-      "The plugin builds against the Spigot 1.8.8 API. 0.6.0 passed startup, help, reload and shutdown checks on Paper 26.3 build 159 and Folia 26.2 build 7 with Java 25, and on Paper 1.21.11 with Java 21. Build targets do not prove every intermediate version was tested.",
+      `The plugin builds against the Spigot 1.8.8 API. ${testedSentence(["paper", "folia"])} Build targets do not prove every intermediate version was tested.`,
     ],
-    console: "/cg info 203.0.113.7",
+    console: "/cg explain 203.0.113.7",
     faq: [
-      { q: "Which Minecraft versions are supported?", a: "The 0.6.0 listings reach Minecraft 26.3. 0.6.0 passed startup, help, reload and shutdown checks on Paper 26.3 build 159 and Folia 26.2 build 7 with Java 25, and on Paper 1.21.11 with Java 21. These checks do not prove every server version or authenticated-account scenario." },
-      { q: "Does it work on Folia?", a: "Yes. 0.6.0 passed startup, help, reload and shutdown checks on Paper 26.3 build 159 and Folia 26.2 build 7 with Java 25, and on Paper 1.21.11 with Java 21. These checks do not prove every server version or authenticated-account scenario." },
+      { q: "Which Minecraft versions are supported?", a: `The ${RELEASE_CHECKS.version} listings reach Minecraft ${RELEASE_CHECKS.listingsReach}. ${testedSentence(["paper", "folia"])} ${TESTED_CAVEAT}` },
+      { q: "Does it work on Folia?", a: `Yes. ${testedSentence(["folia"])} ${TESTED_CAVEAT}` },
       ...shared,
     ],
   },

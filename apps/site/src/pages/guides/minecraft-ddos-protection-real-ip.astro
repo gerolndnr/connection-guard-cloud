@@ -27,7 +27,7 @@ const toc: [string, string][] = [
   path="/guides/minecraft-ddos-protection-real-ip"
   og="/og/guides.png"
   published="2026-10-25"
-  modified="2026-10-25"
+  modified="2026-12-10"
   minutes={7}
   toc={toc}
   faq={faq}
@@ -94,7 +94,7 @@ const toc: [string, string][] = [
   <h2 id="check">Check that it works</h2>
   <ol>
     <li>Join the server yourself and look at the console. Velocity logs <code>[connected player] Name (/address:port) has connected</code>, BungeeCord <code>[Name,/address:port] &lt;-&gt; InitialHandler has connected</code>. It should show your own home address, not the provider's.</li>
-    <li>Run <code>/cg info &lt;player&gt;</code>. Connection Guard shows the address with its network and location. If the network is your protection provider, the real address isn't arriving.</li>
+    <li>Run <code>/cg explain &lt;player&gt;</code>. Connection Guard shows the address it checked for that player. If it belongs to your protection provider, the real address isn't arriving.</li>
     <li>If every player shows the same few addresses, PROXY protocol is off on one side. If players can't join at all right after the handshake, it is on only on one side, or both PROXY protocol and the forwarding plugin are active.</li>
   </ol>
 
