@@ -126,4 +126,24 @@ describe("dashboard-managed settings", () => {
     expect((await syncOk(ins, { seq: 2, status: status({ config_result: null }) })).config!.values).toEqual({ "provider.vpn-failover.enabled": false, "operation.mode": "ENFORCE" });
     expect((await syncOk(old, { seq: 2, status: status({ config_result: null }) })).config!.values).toEqual({ "operation.mode": "ENFORCE" });
   });
+
+  it("sends IP2Location.io as country lookup only to servers whose plugin knows it", async () => {
+    const { ins, cookie, network_id } = await linked();
+    const old = await install();
+    await api(cookie, `/link/${old.link_code}`, { json: { network_id, accept_dpa: true, dpa_version: env.DPA_VERSION, turnstile_token: "t" } });
+    await syncOk(ins, { seq: 1, status: status({ config_result: null, config: { ...syncRequest.status.config, "provider.geo.ip2location.api-key": { set: false, hint: null } } }) });
+    await syncOk(old, { seq: 1, status: status({ config_result: null }) });
+
+    const refused = await api(cookie, `/installs/${old.install_id}/config`, { method: "PUT", json: { values: { "provider.geo.service": "IP2Location" } } });
+    expect(refused.status).toBe(422);
+    expect((await refused.json<{ issues: { path: string }[] }>()).issues[0]!.path).toBe("provider.geo.service");
+
+    const res = await api(cookie, `/installs/${ins.install_id}/config`, { method: "PUT",
+      json: { values: { "provider.geo.service": "IP2Location" }, secrets: { "provider.geo.ip2location.api-key": "synthetic-key" }, apply_to: "network" } });
+    expect(res.status).toBe(200);
+    expect((await res.json<{ skipped: Record<string, string[]> }>()).skipped)
+      .toEqual({ [old.install_id]: ["provider.geo.service", "provider.geo.ip2location.api-key"] });
+    const delivered = (await syncOk(ins, { seq: 2, status: status({ config_result: null }) })).config!;
+    expect(delivered.values).toEqual({ "provider.geo.service": "IP2Location", "provider.geo.ip2location.api-key": "synthetic-key" });
+  });
 });

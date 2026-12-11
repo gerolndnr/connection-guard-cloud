@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Command, GATED_PATHS, InstallRequest, SyncRequest, SyncResponse, isConfigPath, isPublicSignalPrefix, supportsPath, tolerateSync } from "../src/index.ts";
+import { Command, GATED_PATHS, GATED_VALUES, InstallRequest, SyncRequest, SyncResponse, isConfigPath, isPublicSignalPrefix, supportsPath, supportsValue, tolerateSync } from "../src/index.ts";
 import { installRequest, syncRequest, syncRequestWithErrors, syncRequestWithProbe, syncRequestWithSignals, syncResponse } from "../src/examples.ts";
 
 describe("protocol v1", () => {
@@ -159,6 +159,17 @@ describe("protocol v1", () => {
     expect(supportsPath({ "provider.vpn-failover.enabled": true }, "provider.vpn-failover.enabled")).toBe(true);
     expect(supportsPath(null, "provider.vpn.ipquery.enabled")).toBe(false);
     expect(GATED_PATHS.every((p) => isConfigPath(p))).toBe(true);
+  });
+
+  it("offers IP2Location.io country lookups only to plugins that know its key", () => {
+    const older = { "provider.geo.service": "IP-API" };
+    const newer = { "provider.geo.service": "IP-API", "provider.geo.ip2location.api-key": { set: false, hint: null } };
+    expect(supportsValue(older, "provider.geo.service", "IP2Location")).toBe(false);
+    expect(supportsValue(older, "provider.geo.service", "ProxyCheck")).toBe(true);
+    expect(supportsValue(newer, "provider.geo.service", "IP2Location")).toBe(true);
+    // No release is known to carry it yet, so a server that has not reported its settings is not offered it.
+    expect(supportsValue(null, "provider.geo.service", "IP2Location", "0.7.0")).toBe(false);
+    expect(GATED_VALUES.every((g) => isConfigPath(g.path) && GATED_PATHS.includes(g.requires))).toBe(true);
   });
 
   it("accepts error reports, and older syncs without them", () => {

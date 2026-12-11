@@ -27,7 +27,8 @@ export const CONFIG_FIELDS = {
   "provider.vpn.iphub.api-key": { kind: "secret" },
   "provider.vpn.vpnapi.enabled": { kind: "bool" },
   "provider.vpn.vpnapi.api-key": { kind: "secret" },
-  "provider.geo.service": { kind: "enum", options: ["IP-API", "ProxyCheck", "Local", "Disabled"] },
+  // "IP2Location" goes only to servers that accept provider.geo.ip2location.api-key (see GATED_VALUES).
+  "provider.geo.service": { kind: "enum", options: ["IP-API", "IP2Location", "ProxyCheck", "Local", "Disabled"] },
   "provider.cache.expiration.vpn": { kind: "int", min: 1, max: 525_600 },
   "provider.cache.expiration.geo": { kind: "int", min: 1, max: 525_600 },
   "behavior.vpn.kick-player": { kind: "bool" },
@@ -56,6 +57,8 @@ export const CONFIG_FIELDS = {
   // Connection Guard Intel lists (connection-guard-intel): on/off, and whether a privacy relay counts as VPN.
   "provider.local.connectionguard-intel.enabled": { kind: "bool" },
   "provider.local.connectionguard-intel.relay": { kind: "enum", options: ["ALLOW", "VPN"] },
+  // IP2Location.io country lookups: optional key (without one, 1,000 lookups a day).
+  "provider.geo.ip2location.api-key": { kind: "secret" },
 } as const satisfies Record<string, FieldKind>;
 
 export type ConfigPath = keyof typeof CONFIG_FIELDS;
@@ -73,6 +76,7 @@ export const GATED_PATHS: readonly ConfigPath[] = [
   "provider.vpn.ipquery.enabled", "provider.vpn.ipqualityscore.enabled", "provider.vpn.ipqualityscore.api-key",
   "provider.local.connectionguard-intel.enabled", "provider.local.connectionguard-intel.relay",
   "provider.vpn.blackbox.enabled", "provider.vpn.ipcheck.enabled", "provider.vpn.zowi.enabled",
+  "provider.geo.ip2location.api-key",
 ];
 /**
  * Gated paths every plugin from a given release accepts. Used only until a server has reported its snapshot (right after
@@ -103,6 +107,19 @@ export const supportsPath = (snapshot: Record<string, unknown> | null | undefine
   if (snapshot) return Object.hasOwn(snapshot, path);
   return Boolean(pluginVersion) && PATHS_SINCE.some((r) => versionAtLeast(pluginVersion, r.version) && (r.paths as readonly string[]).includes(path));
 };
+
+/**
+ * Enum values a plugin only accepts once it knows another path: an older plugin refuses the whole change when one of
+ * its settings holds a value it does not know.
+ */
+export const GATED_VALUES: readonly { path: ConfigPath; value: string; requires: ConfigPath }[] = [
+  { path: "provider.geo.service", value: "IP2Location", requires: "provider.geo.ip2location.api-key" },
+];
+
+/** Whether a server accepts `value` at `path` from the dashboard: the path itself, and any path the value needs. */
+export const supportsValue = (snapshot: Record<string, unknown> | null | undefined, path: string, value: unknown, pluginVersion?: string | null) =>
+  supportsPath(snapshot, path, pluginVersion)
+  && GATED_VALUES.every((g) => g.path !== path || g.value !== value || supportsPath(snapshot, g.requires, pluginVersion));
 
 export type ConfigValue = boolean | number | string | string[];
 
