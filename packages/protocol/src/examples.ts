@@ -77,6 +77,7 @@ export const syncResponse: SyncResponse = {
   link_code: null,
   link_url: null,
   accept_events: true,
+  accept_intel_counts: true,
   commands: [
     { id: "cmd_abcdefghijkl", type: "access_rule.add", effect: "ALLOW", scope: "VPN", target: "203.0.113.24", note: "dashboard" },
     // Time-limited: let a verified player in for one hour (2026-10-04 16:00 UTC).
@@ -113,6 +114,18 @@ export const syncRequestWithSignals: SyncRequest = {
   signals: {
     prefixes: [
       { p: "203.0.113.0/24", logins: 3, accounts: 2, vpn: 1, denied: 0, banned: 0, allowed_by_rule: 0 },
+      { p: "2001:db8:1::/48", logins: 1, accounts: 1, vpn: 0, denied: 0, banned: 0, allowed_by_rule: 0 },
+    ],
+    overflow: 0,
+  },
+};
+
+/** A 0.7.1 signal window with Intel comparison counts: Intel found one VPN login, another service one more. */
+export const syncRequestWithIntelCounts: SyncRequest = {
+  ...syncRequest, seq: 11, plugin_version: "0.7.1",
+  signals: {
+    prefixes: [
+      { p: "203.0.113.0/24", logins: 3, accounts: 2, vpn: 2, denied: 2, banned: 0, allowed_by_rule: 0, intel_vpn: 1, intel_missed: 1 },
       { p: "2001:db8:1::/48", logins: 1, accounts: 1, vpn: 0, denied: 0, banned: 0, allowed_by_rule: 0 },
     ],
     overflow: 0,

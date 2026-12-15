@@ -259,7 +259,24 @@ export const SignalPrefix = z.object({
   denied: count,
   banned: count,
   allowed_by_rule: count,
+  /**
+   * From 0.7.1, sent only when not zero: how Connection Guard Intel's answer compared with the other detection services
+   * asked for the same login. intel_vpn: Intel said VPN; of those, intel_confirmed: another service said VPN too,
+   * intel_only: the other services asked said clean, intel_allowed_by_rule: a rule let the login in anyway.
+   * intel_missed: another service said VPN where Intel had no entry; intel_missed_known: ...where Intel knew the address
+   * only as hosting or relay, or allowed it by its settings. In the plugin's default failover order other services are
+   * asked only when Intel found nothing, so intel_confirmed and intel_only come from servers with parallel voting.
+   * Never a service name.
+   */
+  intel_vpn: count.optional(),
+  intel_confirmed: count.optional(),
+  intel_only: count.optional(),
+  intel_allowed_by_rule: count.optional(),
+  intel_missed: count.optional(),
+  intel_missed_known: count.optional(),
 }).strict();
+/** The Intel comparison counts of SignalPrefix, as stored in network_signals. */
+export const INTEL_SIGNAL_FIELDS = ["intel_vpn", "intel_confirmed", "intel_only", "intel_allowed_by_rule", "intel_missed", "intel_missed_known"] as const;
 export const NetworkSignals = z.object({
   prefixes: z.array(SignalPrefix).max(MAX_SIGNAL_PREFIXES),
   overflow: count,
@@ -452,6 +469,11 @@ export const SyncResponse = z.object({
   link_code: InstallResponse.shape.link_code,
   link_url: InstallResponse.shape.link_url,
   accept_events: z.boolean(),
+  /**
+   * This API stores the Intel comparison counts of network signals (SignalPrefix intel_*). Plugins from 0.7.1 send them
+   * only after a reply that says so: an older API drops every prefix that carries a field it does not know.
+   */
+  accept_intel_counts: z.boolean().optional(),
   commands: z.array(Command).max(32),
   config: DesiredConfig.nullable(),
 }).strict();

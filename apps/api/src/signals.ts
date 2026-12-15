@@ -1,6 +1,6 @@
 // Network signals for Connection Guard Intel: stored per day, prefix and source, published once a day as the prefixes
 // that several networks report. Only prefixes and counts ever reach this code (packages/protocol NetworkSignals).
-import type { NetworkSignals } from "@cg/protocol";
+import { INTEL_SIGNAL_FIELDS, type NetworkSignals } from "@cg/protocol";
 import type { Env } from "./env.ts";
 import { DAY } from "./util.ts";
 
@@ -29,15 +29,19 @@ export async function recordSignals(env: Env, source: string, signals: NetworkSi
   const n = signals.prefixes.length, day = Math.floor(now / DAY) * DAY, cost = windowCost(n);
   if (n === 0 || cost > SIGNAL_ROWS_PER_DAY) return false;
   const fits = "(SELECT COALESCE(MAX(rows), 0) FROM signal_budget WHERE day = ?1) + ?4 <= ?5";
+  // The Intel comparison counts (plugins from 0.7.1) are left out while zero, and by older plugins altogether.
+  const intel = INTEL_SIGNAL_FIELDS.join(", ");
+  const intelValues = INTEL_SIGNAL_FIELDS.map((f) => `COALESCE(json_extract(value, '$.${f}'), 0)`).join(", ");
+  const intelSums = INTEL_SIGNAL_FIELDS.map((f) => `${f} = ${f} + excluded.${f}`).join(", ");
   const [, reserved] = await env.DB.batch([env.DB.prepare(
-    `INSERT INTO network_signals (day, prefix, source, logins, accounts, vpn, denied, banned, allowed_by_rule)
+    `INSERT INTO network_signals (day, prefix, source, logins, accounts, vpn, denied, banned, allowed_by_rule, ${intel})
      SELECT ?1, json_extract(value, '$.p'), ?2, json_extract(value, '$.logins'), json_extract(value, '$.accounts'),
        json_extract(value, '$.vpn'), json_extract(value, '$.denied'), json_extract(value, '$.banned'),
-       json_extract(value, '$.allowed_by_rule')
+       json_extract(value, '$.allowed_by_rule'), ${intelValues}
      FROM json_each(?3) WHERE ${fits}
      ON CONFLICT(day, prefix, source) DO UPDATE SET logins = logins + excluded.logins, accounts = MAX(accounts, excluded.accounts),
        vpn = vpn + excluded.vpn, denied = denied + excluded.denied, banned = banned + excluded.banned,
-       allowed_by_rule = allowed_by_rule + excluded.allowed_by_rule`,
+       allowed_by_rule = allowed_by_rule + excluded.allowed_by_rule, ${intelSums}`,
   ).bind(day, source, JSON.stringify(signals.prefixes), cost, SIGNAL_ROWS_PER_DAY),
   // The budget is updated after the rows, so this check still sees the value the first statement saw.
   env.DB.prepare(
