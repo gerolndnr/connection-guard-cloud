@@ -445,6 +445,7 @@ plugin.post("/v1/sync", async (c) => {
     link_code: code,
     link_url: code ? linkUrl(env, code) : null,
     accept_events: claimed,
+    accept_intel_counts: claimed,
     commands,
     config: desired,
   };

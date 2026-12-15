@@ -1,6 +1,6 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { syncRequest } from "@cg/protocol/examples";
+import { syncRequest, syncRequestWithIntelCounts } from "@cg/protocol/examples";
 import type { NetworkSignals } from "@cg/protocol";
 import { ORIGIN, claim, install, login, sync, syncOk } from "./helpers.ts";
 import { SIGNAL_ROWS_PER_DAY, publishSignals, recordSignals, windowCost, type PublishedSignals } from "../src/signals.ts";
@@ -79,8 +79,9 @@ describe("network signals", () => {
     await env.DB.prepare("DELETE FROM network_signals").run();
     const now = Date.UTC(2026, 9, 25, 3, 17), today = Math.floor(now / DAY) * DAY;
     const insert = (day: number, prefix: string, source: string, accounts: number, extra = { vpn: 0, banned: 0, allowed_by_rule: 0 }) =>
-      env.DB.prepare("INSERT INTO network_signals VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)")
-        .bind(day, prefix, source, accounts * 2, accounts, extra.vpn, extra.banned, extra.allowed_by_rule).run();
+      env.DB.prepare(`INSERT INTO network_signals (day, prefix, source, logins, accounts, vpn, denied, banned, allowed_by_rule,
+          intel_vpn, intel_missed) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`)
+        .bind(day, prefix, source, accounts * 2, accounts, extra.vpn, extra.banned, extra.allowed_by_rule, extra.vpn, extra.vpn).run();
     for (const source of ["net_a", "net_b", "ins_c"]) await insert(today, "198.51.100.0/24", source, 5, { vpn: 1, banned: 1, allowed_by_rule: 0 });
     await insert(today - DAY, "198.51.100.0/24", "net_a", 9); // the larger day of net_a counts
     for (const source of ["net_a", "net_b"]) await insert(today, "203.0.113.0/24", source, 50); // two sources only
@@ -88,10 +89,33 @@ describe("network signals", () => {
     await insert(today - 9 * DAY, "198.51.100.0/24", "net_z", 100); // older than a week
     const published = JSON.parse(await publishSignals(env, now)) as PublishedSignals;
     expect(published).toMatchObject({ as_of: "2026-10-25T03:17:00Z", window_days: 7, min_sources: 3, min_accounts: 10 });
+    // The Intel comparison counts are measured, never published.
     expect(published.prefixes).toEqual([{ p: "198.51.100.0/24", sources: 3, logins: 48, accounts: 19, vpn: 3, denied: 0, banned: 3, allowed_by_rule: 0 }]);
     expect((await rows()).some((r) => r.source === "net_z")).toBe(false);
     const res = await SELF.fetch(`${ORIGIN}/v1/intel/signals.json`);
     expect(res.headers.get("cache-control")).toContain("max-age=3600");
     expect(await res.json()).toEqual(published);
+  });
+
+  it("stores the Intel comparison counts of 0.7.1 plugins, zero for older ones, and tells linked servers it does", async () => {
+    await env.DB.batch([env.DB.prepare("DELETE FROM network_signals"), env.DB.prepare("DELETE FROM signal_budget")]);
+    const { ins } = await linked();
+    const reply = await syncOk(ins, { seq: 40, signals: syncRequestWithIntelCounts.signals });
+    expect(reply.accept_intel_counts).toBe(true);
+    await syncOk(ins, { seq: 41, signals: window([{ p: "203.0.113.0/24", logins: 2, vpn: 1, intel_vpn: 1, intel_only: 1, intel_missed_known: 1 }]) });
+    await syncOk(ins, { seq: 42, signals: window([{ p: "203.0.113.0/24", logins: 1 }]) }); // a 0.7.0 window
+    const stored = await rows();
+    expect(stored.find((r) => r.prefix === "203.0.113.0/24")).toMatchObject({ logins: 6, vpn: 3, intel_vpn: 2, intel_missed: 1,
+      intel_only: 1, intel_missed_known: 1, intel_confirmed: 0, intel_allowed_by_rule: 0 });
+    expect(stored.find((r) => r.prefix === "2001:db8:1::/48")).toMatchObject({ intel_vpn: 0, intel_missed: 0 });
+    // An unlinked server stores no signals, so it is not told to send the counts.
+    expect((await syncOk(await install(), { seq: 1 })).accept_intel_counts).toBe(false);
+  });
+
+  it("drops a prefix with a count this version does not know, like an older API does", async () => {
+    await env.DB.batch([env.DB.prepare("DELETE FROM network_signals"), env.DB.prepare("DELETE FROM signal_budget")]);
+    const { ins } = await linked();
+    await syncOk(ins, { seq: 50, signals: window([{ p: "203.0.113.0/24" }, { p: "198.51.100.0/24", intel_future: 1 } as never]) });
+    expect((await rows()).map((r) => r.prefix)).toEqual(["203.0.113.0/24"]);
   });
 });
