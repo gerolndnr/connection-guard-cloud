@@ -8,10 +8,37 @@ What the connection probe (plugin `core/.../probe/ProbeCounts.java`, Velocity, l
 |---|---|---|
 | `probe_windows` | one per six-hour window and server: `day, source, received_at, schema, logins, counts` (JSON `{s, v, l, n}`) | until the next day's cron |
 | `probe_daily` | `day, source, schema, signal, value, label, n`: the day's windows of one network added up | 90 days, or until the network is deleted |
+| R2 `cg-probe-records` + `probe_record_batches` | plugins from 0.7.1: one cleaned record per probed login, one gzip JSONL object per batch of up to 1,000; D1 indexes the batches | 90 days, or until the network is deleted |
 
 - `source` is the linked network. Daily totals stay per network so a result can be checked on several networks and one large network cannot dominate. They are published, if ever, only as totals across networks.
 - `schema` is the plugin's `ProbeCounts.SCHEMA`. Every change to a signal, its values, bucket edges or the joint code raises it. **Never add up rows of different schemas.**
 - `scripts/probe-report.mjs --schema 1` prints single-signal totals and lifts. `scripts/probe-export.mjs --out probe.csv` writes every row, with pseudonymous networks and decoded joint columns, for pandas, DuckDB or R.
+
+## Records (plugin 0.7.1)
+
+Counts cannot be analysed per login or per person: retries of one player count every time, and only seven coarse traits are combined. From 0.7.1 a linked Velocity server with `cloud.contribute-probe-records` on (the default, as long as network signals are on) also sends **one record per probed login** after each six-hour window, to `POST /v1/probe/records` (packages/protocol `ProbeRecord`).
+
+What a record holds, and what it never holds:
+
+| Field | Content |
+|---|---|
+| `hour` | UTC hour of the login, as epoch seconds (never the exact time) |
+| `label` | the same verdict label as the counts |
+| `joined`, `complete`, `days_running` | as in the counts |
+| `acct`, `new_acct` | the account as a **weekly pseudonym**: the server's keyed hash, hashed again with the ISO week. One week's retries group; weeks cannot be linked |
+| `net`, `net_accounts`, `net_new_share`, `net_ping_spread_ms` | the /24 or /48 as a weekly pseudonym, and how many accounts, how many of them new, and how far their pings spread in that block during the window |
+| `family`, `behind_tcp_proxy` | |
+| `tcp` | exact `peer_mss` plus its class, `timestamps`, `sack`, `peer_wscale`, round trips in whole ms |
+| `ping` | number of samples, smallest and median ping, gap to the kernel round trip, proxy suspected |
+| `ptr` | reverse-DNS class only |
+| `client` | protocol, `vhost` as `name` or `ip`, brand class, Bedrock device, login timings to 10 ms, whether the language's country matches, whether the skin is shared by 3+ accounts in the window |
+| `verdict` | phase, outcome, reason, VPN and geo result, flags, every source with its status and types, **exact ASN**, country |
+
+Never: IP address, prefix, UUID, name, skin or skin hash, language, typed server address, exact time. The pseudonyms use the key in the server's `experiments/key`, which never leaves the server; only someone with that key and the server's logs could link a record to a player.
+
+- A server sends at most 4,096 records per window (the counts' sample), in batches of 1,000 with a `batch_id`, so a retry is stored once. A network stores at most 50,000 records a UTC day (`PROBE_RECORDS_PER_NETWORK_DAY`); past that the answer says `over_limit` and the plugin drops the rest of the window.
+- `scripts/probe-records-export.mjs --out records.jsonl [--since DAY] [--until DAY]` writes every record with `day` and a pseudonymous `source` per export.
+- Analyse records per network and per weekly account, not per row: `acct` is how retries are told apart. Use the counts for anything before 0.7.1.
 
 ## Labels
 
@@ -120,7 +147,7 @@ for train, test in GroupKFold(n_splits=min(5, groups.nunique())).split(X, y, gro
 
 ## Limits that come with the privacy design
 
-- Only counts leave a server: no per-login rows, no addresses, prefixes, accounts or names. A trait can be added only as a closed value or bucket, and only after it is documented in the privacy policy (section 4.8).
+- No address, prefix, UUID, name, skin, language or exact time ever leaves a server. Up to 0.7.0 only counts do; from 0.7.1 also the cleaned per-login records above, with accounts and blocks as weekly pseudonyms. A trait or record field can be added only as a closed value, a bucket or a number, and only after it is documented in the privacy policy (section 4.8).
 - Windows with fewer than five logins wait. Above 4,096 logins in six hours a window keeps a uniform sample (`overflow` counts the rest).
 - At most 2,000 windows a day are stored (four per Velocity server for 500 servers). Later windows that day are dropped, so raise the limit before the network count gets near it.
 - Exports are copies of data kept 90 days and pseudonymous per export. Keep the derived results, not the files.

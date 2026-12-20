@@ -1,18 +1,19 @@
-// Plugin protocol v1: POST /v1/installs and POST /v1/sync.
+// Plugin protocol v1: POST /v1/installs, POST /v1/sync and POST /v1/probe/records.
 // Nothing here is on a Minecraft login path: the plugin calls these from a
 // background thread and treats every failure as "try again later".
 import { Hono, type Context } from "hono";
 import { capture, type ServerEvent } from "./analytics.ts";
 import { NAMES_SINCE_DPA, acceptedSince } from "./dpa.ts";
 import {
-  Command, InstallRequest, MAX_BODY_BYTES, SyncRequest, tolerateSync,
-  type Counters, type DesiredConfig, type ErrorReport, type ErrorResponse, type InstallResponse, type SyncResponse,
+  Command, InstallRequest, MAX_BODY_BYTES, PROBE_RECORDS_MAX_BODY_BYTES, ProbeRecordsRequest, SyncRequest, tolerateProbeRecords, tolerateSync,
+  type Counters, type ProbeRecordsResponse, type DesiredConfig, type ErrorReport, type ErrorResponse, type InstallResponse, type SyncResponse,
 } from "@cg/protocol";
 import { openSecrets } from "./secrets.ts";
 import type { AppEnv, Env } from "./env.ts";
 import { governorState, nextSyncIn } from "./governor.ts";
 import { KV_KEY as SIGNALS_KEY, recordSignals } from "./signals.ts";
 import { recordProbe } from "./probe.ts";
+import { storeProbeRecords } from "./probe-records.ts";
 import {
   DAY, gzipJson, hourStart, mergeCounts, newId, newLinkCode, newSecret, readBody, sha256Hex, timingSafeEqualHex,
 } from "./util.ts";
@@ -28,7 +29,7 @@ const SEEN_WRITE_INTERVAL = 8 * 60_000;
 
 type Ctx = Context<AppEnv>;
 
-function fail(c: Ctx, status: 400 | 401 | 413 | 426 | 429 | 500, error: ErrorResponse["error"], retryIn: number | null = null) {
+function fail(c: Ctx, status: 400 | 401 | 403 | 404 | 413 | 426 | 429 | 500 | 503, error: ErrorResponse["error"], retryIn: number | null = null) {
   const body: ErrorResponse = { error, retry_in: retryIn };
   return c.json(body, status);
 }
@@ -271,6 +272,42 @@ plugin.post("/v1/installs", async (c) => {
       java_major: javaMajor(req.java_version), via_network_token: networkId !== null },
   });
   return c.json(body, 201);
+});
+
+/**
+ * Connection-probe records (Velocity plugins from 0.7.1): one batch of cleaned per-login records after a probe window.
+ * Linked servers only, as for the signals and counts. 404 tells a plugin this cloud keeps no records (self-hosted
+ * without the R2 bucket), so it stops sending them until it restarts.
+ */
+plugin.post("/v1/probe/records", async (c) => {
+  const env = c.env;
+  const install = await authenticate(env, c.req.header("authorization"));
+  if (!install) return fail(c, 401, "unauthorized");
+  if (!env.PROBE_RECORDS) return fail(c, 404, "not_offered");
+  if (!install.network_id) return fail(c, 403, "not_linked");
+  if (env.ENVIRONMENT === "production" && env.SYNC_LIMITER && !(await env.SYNC_LIMITER.limit({ key: `probe:${install.id}` })).success) {
+    return fail(c, 429, "rate_limited", 60);
+  }
+  const raw = await readBody(c.req.raw, PROBE_RECORDS_MAX_BODY_BYTES);
+  if (raw === null) return fail(c, 413, "payload_too_large");
+  let json: unknown;
+  try { json = JSON.parse(raw); } catch { return fail(c, 400, "bad_request"); }
+  // A newer plugin may add a field or value this version cannot read: lose those records, not the batch.
+  const tolerated = tolerateProbeRecords(json);
+  const body = tolerated.json as { records?: unknown[] } | null;
+  if (tolerated.dropped > 0 && Array.isArray(body?.records) && body.records.length === 0) {
+    const none: ProbeRecordsResponse = { stored: 0, dropped: tolerated.dropped, over_limit: false };
+    return c.json(none);
+  }
+  const parsed = ProbeRecordsRequest.safeParse(tolerated.json);
+  if (!parsed.success) return fail(c, 400, "bad_request");
+  try {
+    const result = await storeProbeRecords({ ...env, PROBE_RECORDS: env.PROBE_RECORDS }, install.id, install.network_id, parsed.data, Date.now());
+    const reply: ProbeRecordsResponse = { ...result, dropped: tolerated.dropped };
+    return c.json(reply);
+  } catch {
+    return fail(c, 503, "internal", 300);
+  }
 });
 
 plugin.post("/v1/sync", async (c) => {

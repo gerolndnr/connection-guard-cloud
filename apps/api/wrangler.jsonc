@@ -19,6 +19,10 @@
   "kv_namespaces": [
     { "binding": "PUBLIC", "id": "00000000000000000000000000000000" }
   ],
+  // Connection-probe records (probe-records.ts); in tests and development a local bucket.
+  "r2_buckets": [
+    { "binding": "PROBE_RECORDS", "bucket_name": "cg-probe-records" }
+  ],
   "analytics_engine_datasets": [
     { "binding": "METRICS", "dataset": "cg_sync" }
   ],
@@ -61,6 +65,10 @@
       ],
       "kv_namespaces": [
         { "binding": "PUBLIC", "id": "c601f9f0de2649419283c89e0be54ec3" }
+      ],
+      // Created with: wrangler r2 bucket create cg-probe-records --jurisdiction eu, plus a 90-day lifecycle rule (docs/DEPLOY.md).
+      "r2_buckets": [
+        { "binding": "PROBE_RECORDS", "bucket_name": "cg-probe-records", "jurisdiction": "eu" }
       ],
       // Analytics Engine (optional product metrics) needs a one-time enable in the Cloudflare dashboard:
       // Workers & Pages > Analytics Engine. Then restore:

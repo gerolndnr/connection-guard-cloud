@@ -8,6 +8,8 @@ export interface Env {
   INTEL_LIMITER?: RateLimit;
   /** Address checks per source address (an IPv6 source counts as its /64), one token per ADDRESSES_PER_TOKEN addresses. */
   ADDRESS_IP_LIMITER?: RateLimit;
+  /** Connection-probe records (probe-records.ts). Absent when self-hosted without the bucket: the plugin is told so. */
+  PROBE_RECORDS?: R2Bucket;
   /** Intel Cloud (Player Intelligence and the address check), a separate private Worker bound by Service Binding. Absent when self-hosted. */
   INTEL?: IntelService;
   /** The Intel Local Worker (intel.connectionguard.net), for the signed release list. Absent in development: public fetch. */
