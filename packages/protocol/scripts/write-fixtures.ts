@@ -1,6 +1,6 @@
 import { writeFileSync, mkdirSync } from "node:fs";
-import { installRequest, syncRequest, syncRequestWithErrors, syncRequestWithProbe, syncRequestWithSignals, syncResponse } from "../src/examples.ts";
-import { InstallRequest, SyncRequest, SyncResponse } from "../src/index.ts";
+import { installRequest, probeRecordsRequest, syncRequest, syncRequestWithErrors, syncRequestWithProbe, syncRequestWithSignals, syncResponse } from "../src/examples.ts";
+import { InstallRequest, ProbeRecordsRequest, SyncRequest, SyncResponse } from "../src/index.ts";
 
 const out = new URL("../fixtures/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -13,6 +13,8 @@ write("sync-request-errors.json", SyncRequest.parse(syncRequestWithErrors));
 // A 0.6.2 sync closing a six-hour network-signal window: prefixes and counts only.
 write("sync-request-signals.json", SyncRequest.parse(syncRequestWithSignals));
 write("sync-request-probe.json", SyncRequest.parse(syncRequestWithProbe));
+// A 0.7.1 batch of connection-probe records: every field a record may carry appears once (plugin ProbeRecordsTest).
+write("probe-records-request.json", ProbeRecordsRequest.parse(probeRecordsRequest));
 write("sync-response.json", SyncResponse.parse(syncResponse));
 // A response with an unknown command type: the plugin must reject the command, not the whole response.
 write("sync-response-unknown-command.json", { ...syncResponse, config: null, commands: [{ id: "cmd_zzzzzzzzzzzz", type: "console.execute", command: "op attacker" }] });
