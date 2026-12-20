@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { syncRequest, syncRequestWithProbe } from "@cg/protocol/examples";
 import type { ProbeCounts } from "@cg/protocol";
 import { claim, install, login, sync, syncOk } from "./helpers.ts";
-import { PROBE_REPORT_SQL, PROBE_RETENTION, PROBE_WINDOWS_PER_DAY, recordProbe, rollUpProbe } from "../src/probe.ts";
+import { PROBE_REPORT_SQL, PROBE_RETENTION, PROBE_RETENTION_BEFORE_24_MONTHS, PROBE_WINDOWS_PER_DAY, recordProbe, rollUpProbe } from "../src/probe.ts";
 import { DAY } from "../src/util.ts";
 
 const probe = (counts: ProbeCounts["counts"] = syncRequestWithProbe.probe!.counts, schema = 1): ProbeCounts => ({ schema, logins: 6, overflow: 0, counts });
@@ -74,5 +74,29 @@ describe("connection-probe counts", () => {
     expect((await env.DB.prepare(PROBE_REPORT_SQL).bind(2).all()).results).toContainEqual({ signal: "mss_class", value: "wireguard", label: "vpn", n: 50, sources: 1 });
     await rollUpProbe(env, now); // a second run adds nothing
     expect((await env.DB.prepare(PROBE_REPORT_SQL).bind(1).all()).results).toContainEqual({ signal: "mss_class", value: "wireguard", label: "vpn", n: 13, sources: 2 });
+  });
+
+  it("keeps daily totals 24 months, and days collected before that policy the 90 days promised then", async () => {
+    await clear();
+    const now = Date.UTC(2027, 5, 1, 3, 17), today = Math.floor(now / DAY) * DAY;
+    const since = today - 100 * DAY; // the 24 months began 100 days ago
+    await env.DB.prepare("UPDATE retention_since SET since = ? WHERE name = 'probe_daily_24_months'").bind(since).run();
+    const row = (source: string, day: number) =>
+      env.DB.prepare("INSERT INTO probe_daily VALUES (?, ?, 1, 'mss_class', 'wireguard', 'vpn', 1)").bind(day, source);
+    await env.DB.batch([
+      row("old_promise_due", today - PROBE_RETENTION_BEFORE_24_MONTHS - 20 * DAY), // before the change, past 90 days
+      row("new_policy_kept", today - PROBE_RETENTION_BEFORE_24_MONTHS - 5 * DAY), // after the change, past 90 days
+      row("new_policy_due", today - PROBE_RETENTION - DAY),
+      row("recent", today - DAY),
+    ]);
+    await rollUpProbe(env, now);
+    const left = (await env.DB.prepare("SELECT source FROM probe_daily ORDER BY source").all<{ source: string }>()).results.map((r) => r.source);
+    expect(left).toEqual(["new_policy_kept", "recent"]);
+    // Without the note every day counts as collected before the change.
+    await env.DB.prepare("DELETE FROM retention_since").run();
+    await rollUpProbe(env, now);
+    expect((await env.DB.prepare("SELECT source FROM probe_daily").all<{ source: string }>()).results.map((r) => r.source)).toEqual(["recent"]);
+    await env.DB.prepare("INSERT INTO retention_since VALUES ('probe_daily_24_months', ?)").bind(since).run();
+    await clear();
   });
 });

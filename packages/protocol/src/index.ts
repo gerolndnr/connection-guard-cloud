@@ -294,6 +294,106 @@ export const ProbeCounts = z.object({
 }).strict();
 export type ProbeCounts = z.infer<typeof ProbeCounts>;
 
+/**
+ * Connection-probe records (Velocity plugins from 0.7.1, linked servers with cloud.contribute-probe-records on): one
+ * cleaned record per probed login, sent after the six-hour window in batches to POST /v1/probe/records, never with the
+ * sync. A record carries no IP address, prefix, UUID, name, skin, language or typed server address. The account and
+ * the /24 or /48 appear only as weekly pseudonyms the server derives with its own key (the cloud cannot reverse them or
+ * link them across weeks), the time only as the UTC hour. Meaning of every field: docs/PROBE_DATA.md.
+ */
+export const PROBE_RECORDS_SCHEMA = 1;
+export const MAX_PROBE_RECORDS_PER_BATCH = 1000;
+export const PROBE_RECORDS_MAX_BODY_BYTES = 2 * 1024 * 1024;
+const pseudonym = z.string().regex(/^[0-9a-f]{16}$/);
+const millis = z.number().min(0).max(600_000);
+/** An enum name from the plugin (a decision reason, outcome, provider status): tolerant of values added later. */
+const enumToken = z.string().regex(/^[A-Z0-9_]{1,40}$/);
+export const ProbeRecord = z.object({
+  hour: z.number().int().min(0).refine((v) => v % 3600 === 0, "not a whole hour"),
+  label: ProbeLabel,
+  joined: z.boolean(),
+  complete: z.boolean(),
+  days_running: z.number().int().min(0).max(100_000),
+  acct: pseudonym.optional(),
+  new_acct: z.boolean().optional(),
+  net: pseudonym,
+  net_accounts: z.number().int().min(0).max(100_000).optional(),
+  net_new_share: z.number().min(0).max(1).optional(),
+  net_ping_spread_ms: millis.optional(),
+  family: z.union([z.literal(4), z.literal(6)]),
+  behind_tcp_proxy: z.boolean().optional(),
+  tcp: z.object({
+    peer_mss: z.number().int().min(0).max(65_535),
+    mss_class: z.string().regex(/^[a-z_]{1,16}$/),
+    timestamps: z.boolean(),
+    sack: z.boolean(),
+    peer_wscale: z.number().int().min(-1).max(14),
+    login_rtt_ms: millis.optional(),
+    rtt_ms: millis.optional(),
+    rttvar_ms: millis.optional(),
+  }).strict().optional(),
+  ping: z.object({
+    n: z.number().int().min(0).max(64),
+    min_ms: millis.optional(),
+    median_ms: millis.optional(),
+    gap_ms: z.number().min(-600_000).max(600_000).optional(),
+    proxy_suspected: z.boolean().optional(),
+  }).strict().optional(),
+  ptr: z.string().regex(/^[a-z]{1,16}$/).optional(),
+  client: z.object({
+    protocol: z.number().int().min(0).max(1_000_000_000).optional(),
+    vhost: z.enum(["name", "ip"]).optional(),
+    brand: z.string().regex(/^[a-z]{1,16}$/).optional(),
+    bedrock_os: z.string().regex(/^[a-z0-9_]{1,24}$/).optional(),
+    handshake_to_login_ms: millis.optional(),
+    login_to_join_ms: millis.optional(),
+    locale_country_match: z.boolean().optional(),
+    skin_shared_3plus: z.boolean().optional(),
+  }).strict().optional(),
+  verdict: z.object({
+    phase: enumToken.optional(),
+    outcome: enumToken.optional(),
+    reason: enumToken.optional(),
+    vpn: enumToken.optional(),
+    geo: enumToken.optional(),
+    flags: z.array(enumToken).max(16).optional(),
+    sources: z.array(z.object({
+      id: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
+      status: enumToken,
+      types: z.array(enumToken).max(16).optional(),
+    }).strict()).max(16).optional(),
+    asn: z.number().int().min(0).max(4_294_967_295).optional(),
+    country: z.string().regex(/^[A-Z]{2}$/).optional(),
+  }).strict().optional(),
+}).strict();
+export type ProbeRecord = z.infer<typeof ProbeRecord>;
+export const ProbeRecordsRequest = z.object({
+  schema: z.literal(PROBE_RECORDS_SCHEMA),
+  // The same id on a retry, so a batch is stored once.
+  batch_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+  records: z.array(ProbeRecord).min(1).max(MAX_PROBE_RECORDS_PER_BATCH),
+}).strict();
+export type ProbeRecordsRequest = z.infer<typeof ProbeRecordsRequest>;
+export const ProbeRecordsResponse = z.object({
+  stored: z.number().int().min(0),
+  // Records this cloud could not read (a newer plugin), left out on their own.
+  dropped: z.number().int().min(0),
+  // The network's records for the day reached the limit; the plugin drops the rest of the window.
+  over_limit: z.boolean(),
+}).strict();
+export type ProbeRecordsResponse = z.infer<typeof ProbeRecordsResponse>;
+
+/** Drops records this version cannot read one by one, so a newer plugin never loses a whole batch. */
+export function tolerateProbeRecords(json: unknown): { json: unknown; dropped: number } {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return { json, dropped: 0 };
+  const body = { ...(json as Record<string, unknown>) };
+  if (!Array.isArray(body.records) || body.records.length > MAX_PROBE_RECORDS_PER_BATCH) return { json: body, dropped: 0 };
+  const kept = body.records.filter((r) => ProbeRecord.safeParse(r).success);
+  const dropped = body.records.length - kept.length;
+  body.records = kept;
+  return { json: body, dropped };
+}
+
 export const CommandResult = z.object({
   id: z.string().regex(/^cmd_[A-Za-z0-9]{12,32}$/),
   ok: z.boolean(),
@@ -458,7 +558,9 @@ export const SyncResponse = z.object({
 export type SyncResponse = z.infer<typeof SyncResponse>;
 
 export const ErrorResponse = z.object({
-  error: z.enum(["bad_request", "unauthorized", "unsupported_protocol", "rate_limited", "payload_too_large", "internal"]),
+  error: z.enum(["bad_request", "unauthorized", "unsupported_protocol", "rate_limited", "payload_too_large", "internal",
+    // POST /v1/probe/records only.
+    "not_linked", "not_offered"]),
   retry_in: z.number().int().min(5).max(86_400).nullable(),
 }).strict();
 export type ErrorResponse = z.infer<typeof ErrorResponse>;

@@ -8,6 +8,7 @@ import { WATCH_WINDOW } from "./governor.ts";
 import { audit, canManage, roleIn, type Role } from "./access.ts";
 import { capture } from "./analytics.ts";
 import { forgetInIntel } from "./intel.ts";
+import { forgetProbeRecords } from "./probe-records.ts";
 import { COLOR, isDiscordWebhook, postWebhook, webhookHint } from "./discord.ts";
 import { openSecrets, sealSecrets } from "./secrets.ts";
 import { namesFor } from "./players.ts";
@@ -75,9 +76,11 @@ async function deleteNetworkStatements(env: Env, networkId: string) {
       env.DB.prepare("DELETE FROM install_configs WHERE install_id = ?").bind(id),
     ]),
     env.DB.prepare("UPDATE installs SET network_id = NULL, claimed_at = NULL, display_name = NULL WHERE network_id = ?").bind(networkId),
-    // Probe totals are kept per network for 90 days (probe.ts); they go with it.
+    // Probe totals are kept per network for 24 months (probe.ts); they go with it.
     env.DB.prepare("DELETE FROM probe_windows WHERE source = ?").bind(networkId),
     env.DB.prepare("DELETE FROM probe_daily WHERE source = ?").bind(networkId),
+    // Probe records (probe-records.ts): the objects are deleted now, their index with the rest.
+    ...(await forgetProbeRecords(env, networkId)),
     // Cascades: memberships, DPA acceptances, tokens, events, audit log, rules, invites, alerts.
     env.DB.prepare("DELETE FROM networks WHERE id = ?").bind(networkId),
   ];

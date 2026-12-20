@@ -4,7 +4,13 @@ import type { ProbeCounts } from "@cg/protocol";
 import type { Env } from "./env.ts";
 import { DAY } from "./util.ts";
 
-export const PROBE_RETENTION = 90 * DAY;
+/**
+ * Daily totals are kept 24 months, so traits can be compared across two full years and between plugin versions
+ * (privacy policy 4.8). Days from before that policy keep the 90 days promised when they were collected: migration 0013
+ * notes when the longer period began (retention_since), and without that note every day counts as older.
+ */
+export const PROBE_RETENTION = 730 * DAY;
+export const PROBE_RETENTION_BEFORE_24_MONTHS = 90 * DAY;
 /**
  * At most this many windows a day are stored (four per linked Velocity server); later ones are dropped. A window costs
  * two row writes (stored, then deleted by the rollup); the rollup adds one row per distinct signal value a day.
@@ -38,7 +44,10 @@ export async function rollUpProbe(env: Env, now = Date.now()): Promise<void> {
        ON CONFLICT(day, source, schema, signal, value, label) DO UPDATE SET n = n + excluded.n`,
     ).bind(today),
     env.DB.prepare("DELETE FROM probe_windows WHERE day < ?").bind(today),
-    env.DB.prepare("DELETE FROM probe_daily WHERE day < ?").bind(today - PROBE_RETENTION),
+    env.DB.prepare(
+      `DELETE FROM probe_daily WHERE day < ?1
+         OR (day < ?2 AND day < COALESCE((SELECT since FROM retention_since WHERE name = 'probe_daily_24_months'), 9e15))`,
+    ).bind(today - PROBE_RETENTION, today - PROBE_RETENTION_BEFORE_24_MONTHS),
   ]);
 }
 
