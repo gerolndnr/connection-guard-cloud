@@ -7,7 +7,7 @@
 //
 // Every record gets `day` (UTC day it arrived) and `source`: the network as a pseudonym (net_ and 8 hex digits) under a
 // random key made for this export, so one export can be grouped by network but not linked to a network or to another
-// export. --keep-sources keeps the network IDs. Keep derived results, not the files: the records are kept 90 days.
+// export. --keep-sources keeps the network IDs. Keep derived results, not the files: the records are kept 24 months.
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";

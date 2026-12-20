@@ -14,3 +14,11 @@ CREATE TABLE probe_record_batches (
 ) WITHOUT ROWID;
 CREATE INDEX probe_record_batches_day ON probe_record_batches (day, network_id);
 CREATE INDEX probe_record_batches_network ON probe_record_batches (network_id);
+
+-- From this migration on, connection-probe daily totals are kept 24 months like the records (privacy policy 4.8). Days
+-- collected before it keep the 90 days promised then (probe.ts rollUpProbe reads this row).
+CREATE TABLE retention_since (
+  name TEXT PRIMARY KEY,
+  since INTEGER NOT NULL             -- ms
+) WITHOUT ROWID;
+INSERT INTO retention_since (name, since) VALUES ('probe_daily_24_months', CAST(strftime('%s', 'now') AS INTEGER) * 1000);

@@ -11,7 +11,7 @@ Intel Cloud is deployed from its own private repository before this Worker; see 
 | Domains | `app.connectionguard.net` (dashboard), `api.connectionguard.net` (plugin API), both Workers custom domains |
 | D1 | `cg` (`7bbde5b7-6de2-47ed-950d-af22f2ad9030`), EU jurisdiction |
 | KV | `connection-guard-cloud-public` (`c601f9f0de2649419283c89e0be54ec3`) |
-| R2 | `cg-probe-records` (EU jurisdiction, 90-day lifecycle rule): connection-probe records, from plugin 0.7.1. Create before the first deploy that binds it; see below |
+| R2 | `cg-probe-records` (EU jurisdiction, 735-day lifecycle rule): connection-probe records, from plugin 0.7.1. Create before the first deploy that binds it; see below |
 | Secrets | `CONFIG_SECRET_KEY` (set). Still needed: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
 | Website | `connection-guard-site` (static assets, `connectionguard.net`) and `connection-guard-www` (301 from `www.` to the apex) |
 | Analytics | PostHog EU, off until `POSTHOG_KEY` (API) and `PUBLIC_POSTHOG_KEY` (site) are set; see `docs/ANALYTICS.md` |
@@ -59,10 +59,10 @@ plugins stop sending records.
 
 ```bash
 npx wrangler r2 bucket create cg-probe-records --jurisdiction eu
-npx wrangler r2 bucket lifecycle add cg-probe-records expire-90d --expire-days 90 --jurisdiction eu
+npx wrangler r2 bucket lifecycle add cg-probe-records expire-735d --expire-days 735 --jurisdiction eu
 ```
 
-The daily cron also deletes batches past 90 days (index and objects), so the rule is a second line, not the only one.
+The daily cron deletes batches past 24 months (730 days, index and objects); the rule a few days later is the second line, not the only one.
 
 ## Announcements in the dashboard
 

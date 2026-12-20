@@ -7,8 +7,8 @@ What the connection probe (plugin `core/.../probe/ProbeCounts.java`, Velocity, l
 | Table | Rows | Kept |
 |---|---|---|
 | `probe_windows` | one per six-hour window and server: `day, source, received_at, schema, logins, counts` (JSON `{s, v, l, n}`) | until the next day's cron |
-| `probe_daily` | `day, source, schema, signal, value, label, n`: the day's windows of one network added up | 90 days, or until the network is deleted |
-| R2 `cg-probe-records` + `probe_record_batches` | plugins from 0.7.1: one cleaned record per probed login, one gzip JSONL object per batch of up to 1,000; D1 indexes the batches | 90 days, or until the network is deleted |
+| `probe_daily` | `day, source, schema, signal, value, label, n`: the day's windows of one network added up | 24 months (days before migration 0013: 90 days, `retention_since`), or until the network is deleted |
+| R2 `cg-probe-records` + `probe_record_batches` | plugins from 0.7.1: one cleaned record per probed login, one gzip JSONL object per batch of up to 1,000; D1 indexes the batches | 24 months, or until the network is deleted |
 
 - `source` is the linked network. Daily totals stay per network so a result can be checked on several networks and one large network cannot dominate. They are published, if ever, only as totals across networks.
 - `schema` is the plugin's `ProbeCounts.SCHEMA`. Every change to a signal, its values, bucket edges or the joint code raises it. **Never add up rows of different schemas.**
@@ -150,4 +150,4 @@ for train, test in GroupKFold(n_splits=min(5, groups.nunique())).split(X, y, gro
 - No address, prefix, UUID, name, skin, language or exact time ever leaves a server. Up to 0.7.0 only counts do; from 0.7.1 also the cleaned per-login records above, with accounts and blocks as weekly pseudonyms. A trait or record field can be added only as a closed value, a bucket or a number, and only after it is documented in the privacy policy (section 4.8).
 - Windows with fewer than five logins wait. Above 4,096 logins in six hours a window keeps a uniform sample (`overflow` counts the rest).
 - At most 2,000 windows a day are stored (four per Velocity server for 500 servers). Later windows that day are dropped, so raise the limit before the network count gets near it.
-- Exports are copies of data kept 90 days and pseudonymous per export. Keep the derived results, not the files.
+- Exports are copies of data kept 24 months and pseudonymous per export. Keep the derived results, not the files, and delete exports once the analysis is done.

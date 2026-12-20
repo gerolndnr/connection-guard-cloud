@@ -7,7 +7,8 @@ import type { ProbeRecordsRequest } from "@cg/protocol";
 import type { Env } from "./env.ts";
 import { DAY } from "./util.ts";
 
-export const PROBE_RECORDS_RETENTION = 90 * DAY;
+/** 24 months: two full years and several plugin versions to compare (privacy policy 4.8). */
+export const PROBE_RECORDS_RETENTION = 730 * DAY;
 /** At most this many records per network and UTC day; a busy network sends about 4 windows of up to 4,096. */
 export const PROBE_RECORDS_PER_NETWORK_DAY = 50_000;
 /** R2 deletes at most 1,000 keys per call. */
